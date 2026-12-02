@@ -44,8 +44,9 @@ jobs:
       group: e2e-cms-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Not ubuntu-latest: this image ships the PostgreSQL 16 client, the version
-    # of the database service and of production (restore.sh needs it).
-    runs-on: ubuntu-26.04
+    # of the database service and of production (restore.sh needs it). Renovate
+    # leaves it alone (renovate.json): ubuntu-26.04 ships the PostgreSQL 18 client.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       coverage: ${{ steps.coverage.outputs.total }}
@@ -136,9 +137,9 @@ jobs:
     timeout-minutes: 20
     # Same image as `just e2e-spa-update-snapshots`, which made the reference
     # screenshots: same fonts, same rendering. Keep its tag equal to the
-    # @playwright/test version (Renovate bumps both in one PR).
+    # @playwright/test version (pinned exactly, so Renovate bumps both in one PR).
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
     outputs:
       coverage: ${{ steps.coverage.outputs.lines }}
     env:

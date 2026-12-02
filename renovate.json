@@ -4,5 +4,12 @@
   "timezone": "Europe/Paris",
   "labels": ["dépendances"],
   "osvVulnerabilityAlerts": true,
-  "vulnerabilityAlerts": { "labels": ["dépendances", "sécurité"] }
+  "vulnerabilityAlerts": { "labels": ["dépendances", "sécurité"] },
+  "packageRules": [
+    {
+      "description": "The e2e runner stays on the Ubuntu that ships the PostgreSQL 16 client (e2e.yml)",
+      "matchDatasources": ["github-runners"],
+      "enabled": false
+    }
+  ]
 }
