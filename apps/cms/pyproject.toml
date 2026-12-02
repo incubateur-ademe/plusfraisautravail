@@ -25,14 +25,16 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+# Fork branch pfat/images-categories, pinned to its head commit:
 # numerique-gouv/sites-conformes#630 (swappable BlogEntryPage, on top of the
-# categories stack #598→#629 and #606), pinned to its head commit. Source archive
-# rather than a git source: the CMS image has no git.
-# Fork branch pfat/images: that commit plus the image PRs #673, #672 and #537
-# (Lighthouse audit, <picture> tag, media Cache-Control), and responsive
-# images with lazy loading and heroes fetched first. Back to upstream
-# once they are merged there.
-sites-conformes = { url = "https://github.com/fabienheureux/sites-conformes/archive/25012fa6b10b67d95ef9f2782e291038e3dbbbd9.tar.gz" }
+# categories stack #598→#629), the image PRs #687, #673 and #672 (e2e of the
+# ratios, Lighthouse audit, <picture> tag), and responsive images with lazy
+# loading, heroes fetched first and the Marianne fonts preloaded. Back to
+# upstream once they are merged there. Source archive rather than a git
+# source: the CMS image has no git.
+# The category migrations are renumbered at each rebase of the stack on
+# upstream: see cms/pages/management/commands/renumber_migrations.py.
+sites-conformes = { url = "https://github.com/fabienheureux/sites-conformes/archive/96d32b769f57ac6fe09a95b8ea4bc33798d8bcd0.tar.gz" }
 wagtail-notion-form = { path = "../../packages/wagtail-notion-form", editable = true }
 sites-conformes-footer-partners = { path = "../../packages/sites-conformes-footer-partners", editable = true }
 sites-conformes-header-logo = { path = "../../packages/sites-conformes-header-logo", editable = true }

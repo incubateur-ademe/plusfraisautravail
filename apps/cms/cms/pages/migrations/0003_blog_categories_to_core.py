@@ -15,10 +15,10 @@ from sites_conformes.core.migration_utils import rename_revision_field
 class Migration(migrations.Migration):
     dependencies = [
         ("cms_pages", "0002_blogentrypage"),
-        ("sites_conformes_core", "0087_category"),
+        ("sites_conformes_core", "0089_category"),
     ]
     run_before = [
-        ("sites_conformes_blog", "0069_category_to_core_state"),
+        ("sites_conformes_blog", "0070_category_to_core_state"),
     ]
 
     operations = [
