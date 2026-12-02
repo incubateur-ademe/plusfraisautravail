@@ -164,13 +164,7 @@ server {
     }
 
     # ── PostHog, first-party path, laid out as PostHog documents it
-    # (https://posthog.com/docs/advanced/proxy/nginx, same as
-    # quefairedemesobjets): SDK files and remote config from the assets host,
-    # everything else to the ingest host. Our cookies (Django session, CSRF)
-    # never leave for PostHog, and its certificate is verified - depth 3
-    # because the Let's Encrypt chain is longer than nginx's default of 1.
-    # A location-level proxy_set_header drops the inherited set, so Host and
-    # Connection are restated.
+    # https://posthog.com/docs/advanced/proxy/nginx
     location ~ ^/ph/(static|array)/ {
         set $up eu-assets.i.posthog.com;
         rewrite ^/ph(/.*)$ $1 break;
