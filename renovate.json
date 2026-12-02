@@ -10,6 +10,13 @@
       "description": "The e2e runner stays on the Ubuntu that ships the PostgreSQL 16 client (e2e.yml)",
       "matchDatasources": ["github-runners"],
       "enabled": false
+    },
+    {
+      "description": "Python of the CMS image moves by hand, with PYTHON_VERSION of the workflows: a new minor has no wheels for every dependency yet",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
     }
   ]
 }

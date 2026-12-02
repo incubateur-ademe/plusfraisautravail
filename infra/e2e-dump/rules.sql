@@ -142,9 +142,6 @@ SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_languageselectoritem.lang
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_languageselectoritem.language_name IS 'NOT MASKED';
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_languageselectoritem.link_type IS 'NOT MASKED';
 
-SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_megamenu.description IS 'NOT MASKED';
-SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_megamenu.main_link IS 'NOT MASKED';
-SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_megamenu.name IS 'NOT MASKED';
 
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_socialmediaitem.icon_class IS 'NOT MASKED';
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_core_socialmediaitem.title IS 'NOT MASKED';

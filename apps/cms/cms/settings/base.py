@@ -254,7 +254,6 @@ TEMPLATES[0]["OPTIONS"]["context_processors"].extend(
         "wagtail.contrib.settings.context_processors.settings",
         "wagtailmenus.context_processors.wagtailmenus",
         "sites_conformes.core.context_processors.skiplinks",
-        "sites_conformes.core.context_processors.mega_menus",
     ]
 )
 

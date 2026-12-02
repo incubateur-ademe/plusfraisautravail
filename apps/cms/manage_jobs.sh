@@ -7,6 +7,9 @@
 set -euo pipefail
 
 # No startup probe on this path: a request may last 30 min (infra/envs/prod).
+# One-off: the category migrations of sites-conformes were renumbered. Remove
+# this line and the command once production has been deployed with them.
+python manage.py renumber_migrations
 python manage.py migrate --noinput
 # Idempotent: the database table of the "pfat_api" cache (cms/settings/base.py).
 python manage.py createcachetable

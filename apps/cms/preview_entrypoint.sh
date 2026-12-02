@@ -37,7 +37,9 @@ fi
 # start, before anything is served: a start cut short after the restore.
 run -c "UPDATE wagtailcore_pageviewrestriction SET password = gen_random_uuid() WHERE password = 'e2e'" \
     -c "UPDATE wagtailcore_collectionviewrestriction SET password = gen_random_uuid() WHERE password = 'e2e'"
-# The migrations of the pull request.
+# The migrations of the pull request. One-off before them, as in
+# manage_jobs.sh: remove it with the command.
+python manage.py renumber_migrations
 python manage.py migrate --noinput
 # Nobody of the dump can log in (their passwords are unusable): one account for
 # the reviewers, whose password is generated for this preview
