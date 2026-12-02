@@ -1,11 +1,11 @@
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1
 
-COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 
 # msgfmt, for compilemessages below. Builder stage only.
 RUN apt-get update \
@@ -43,7 +43,7 @@ RUN python manage.py compilemessages -l fr \
     && python manage.py shell -c "from django.utils.translation import activate, gettext; activate('fr'); assert gettext('Filters') == 'Filtres'"
 RUN python manage.py collectstatic --noinput
 
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 # Printed by entrypoint.sh at boot so log lines can be traced back to the
 # exact build, e.g. when comparing deployments while debugging.
