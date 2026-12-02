@@ -22,6 +22,7 @@ dependencies = [
     "sites-conformes-faq",
     "wagtail-in-a-tree>=0.1.0",
     "pfat-api",
+    "sites-conformes-ia>=0.1.0",
 ]
 
 [tool.uv.sources]
@@ -84,6 +85,7 @@ source_pkgs = [
     "sites_conformes_faq",
     "sites_conformes_footer_partners",
     "sites_conformes_header_logo",
+    "sites_conformes_ia",
     "sites_conformes_posthog",
     "sites_conformes_rgaa",
     "wagtail_notion_form",
