@@ -6,12 +6,16 @@ import json
 import pytest
 import requests
 from django.core.management import call_command
+from django.urls import reverse_lazy
 from sites_conformes_ia.models import LlmsTxtSettings
 from wagtail.models import Site
 
 from cms.pages.models import ContentPage
 
 pytestmark = pytest.mark.django_db
+
+# "/recherche/" once the translations of sites-conformes are compiled, "/search/" in CI.
+SEARCH_URL = str(reverse_lazy("cms_search"))
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +80,7 @@ def test_html_etag_does_not_revalidate_the_markdown_version(client, page):
 
 
 def test_search_results_as_markdown(client, page):
-    response = client.get("/recherche.md", {"q": "Végétaliser"})
+    response = client.get(SEARCH_URL.rstrip("/") + ".md", {"q": "Végétaliser"})
 
     assert response["Content-Type"].startswith("text/markdown")
     assert "[Végétaliser](http://testserver/vegetaliser/)" in response.content.decode()
@@ -105,7 +109,7 @@ def test_pages_load_the_webmcp_tools(client, page):
     html = client.get(page.url).content.decode()
 
     assert 'src="/static/sites_conformes_ia/webmcp.js"' in html
-    assert 'data-search-url="/recherche/"' in html
+    assert f'data-search-url="{SEARCH_URL}"' in html
     assert 'data-llms-url="/llms.txt"' in html
 
 
@@ -204,7 +208,7 @@ def test_search_follows_albert_ranking_and_shows_public_pages_only(client, alber
     draft = root.add_child(instance=ContentPage(title="Brouillon", slug="brouillon", live=False))
     albert.results = [other.pk, draft.pk, page.pk, other.pk]
 
-    response = client.get("/recherche/", {"q": "se rafraîchir"})
+    response = client.get(SEARCH_URL, {"q": "se rafraîchir"})
 
     assert [p.title for p in response.context["object_list"]] == ["Brumiser", "Végétaliser"]
     (search,) = albert.sent("POST", "/search")
@@ -215,7 +219,7 @@ def test_search_follows_albert_ranking_and_shows_public_pages_only(client, alber
 def test_search_falls_back_to_the_default_one_when_albert_is_down(client, albert, page):
     albert.down = True
 
-    response = client.get("/recherche/", {"q": "Végétaliser"})
+    response = client.get(SEARCH_URL, {"q": "Végétaliser"})
 
     assert [p.title for p in response.context["object_list"]] == ["Végétaliser"]
 
