@@ -179,6 +179,9 @@ SECURITY LABEL FOR anon ON COLUMN sites_conformes_faq_question.question IS 'NOT 
 
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_faq_theme.name IS 'NOT MASKED';
 
+-- Published as is at /llms.txt.
+SECURITY LABEL FOR anon ON COLUMN sites_conformes_ia_llmstxtsettings.content IS 'NOT MASKED';
+
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_footer_partners_footerpartnerssettings.main_partner_alt IS 'NOT MASKED';
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_footer_partners_footerpartnerssettings.main_partner_url IS 'NOT MASKED';
 SECURITY LABEL FOR anon ON COLUMN sites_conformes_footer_partners_footerpartnerssettings.title IS 'NOT MASKED';

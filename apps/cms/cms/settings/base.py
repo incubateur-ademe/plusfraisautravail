@@ -72,6 +72,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "wagtail.contrib.redirects.middleware.RedirectMiddleware",
+    # Last: rewrites the path of a ".md" address before the URL is resolved.
+    "sites_conformes_ia.middleware.MarkdownMiddleware",
 ]
 
 ROOT_URLCONF = "cms.urls"
@@ -270,6 +272,7 @@ INSTALLED_APPS.extend(
         "sites_conformes_footer_partners",
         "sites_conformes_header_logo",
         "sites_conformes_posthog",
+        "sites_conformes_ia",  # Markdown pages, llms.txt and WebMCP tools
         "sites_conformes",
         "sites_conformes.customimages",
         "sites_conformes.db_storage",  # media of a preview (cms/preview.py)
@@ -301,6 +304,18 @@ SF_BLOGENTRYPAGE_MODEL = "cms_pages.BlogEntryPage"
 WAGTAILIMAGES_IMAGE_MODEL = "sites_conformes_customimages.CustomImage"
 
 HOST_URL = "localhost"
+# Content for AI agents (sites-conformes-ia), one switch per feature.
+SF_IA_MARKDOWN = True  # /page.md and Accept: text/markdown
+SF_IA_LLMS_TXT = True  # /llms.txt
+SF_IA_WEBMCP = True  # tools for the agent of the visitor's browser
+# Search ranked by the Albert API, once it has a key and a collection
+# (`manage.py albert_index` creates the collection and fills it).
+ALBERT_API_KEY = os.environ.get("ALBERT_API_KEY", "")
+ALBERT_COLLECTION_ID = int(os.environ.get("ALBERT_COLLECTION_ID") or 0)
+SF_IA_SEMANTIC_SEARCH = bool(ALBERT_API_KEY and ALBERT_COLLECTION_ID)
+# Falls back to the default search while Albert is off or fails.
+SEARCH_VIEW = "sites_conformes_ia.search.SemanticSearchView"
+
 # PostHog project key (public by nature - it ships in every page). Empty
 # disables the loader; see packages/sites-conformes-posthog.
 POSTHOG_KEY = os.environ.get("POSTHOG_KEY", "")

@@ -2488,6 +2488,7 @@ dependencies = [
     { name = "sites-conformes-faq" },
     { name = "sites-conformes-footer-partners" },
     { name = "sites-conformes-header-logo" },
+    { name = "sites-conformes-ia" },
     { name = "sites-conformes-posthog" },
     { name = "sites-conformes-rgaa" },
     { name = "wagtail-in-a-tree" },
@@ -2525,6 +2526,7 @@ requires-dist = [
     { name = "sites-conformes-faq", editable = "../../packages/sites-conformes-faq" },
     { name = "sites-conformes-footer-partners", editable = "../../packages/sites-conformes-footer-partners" },
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
+    { name = "sites-conformes-ia", specifier = ">=0.1.0" },
     { name = "sites-conformes-posthog", editable = "../../packages/sites-conformes-posthog" },
     { name = "sites-conformes-rgaa", editable = "../../packages/sites-conformes-rgaa" },
     { name = "wagtail-in-a-tree", specifier = ">=0.1.0" },
@@ -2595,6 +2597,21 @@ requires-dist = [
     { name = "wagtail", specifier = ">=6.0" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "sites-conformes-ia"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "requests" },
+    { name = "sites-conformes" },
+    { name = "wagtail" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7a/97/95fab4a6a76fe3c36ae8cc95bdf51e798ee2f4ff58610474fa81f42cfe9b/sites_conformes_ia-0.1.0.tar.gz", hash = "sha256:a7c7262cd5c32b7909ea050f63a4983da452caf46be676575de0ea7d28e4ee8c", size = 9918, upload-time = "2026-12-02T15:03:34.877Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b1/07/b81176799cb3cf46dd8bce1c9b0d097a87f086f717289617d5442ea72f36/sites_conformes_ia-0.1.0-py3-none-any.whl", hash = "sha256:cdfd068131bd15095e159b26ac1b7e7015c6a5532a3febb270b451bbe0d59029", size = 14359, upload-time = "2026-12-02T15:03:33.797Z" },
+]
 
 [[package]]
 name = "sites-conformes-posthog"

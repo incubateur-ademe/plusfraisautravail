@@ -54,7 +54,10 @@ class SiteVersionMiddleware:
         if not self._applies(request):
             return self.get_response(request)
 
-        etag = quote_etag(site_version())
+        # A page also has a Markdown version at the same address (sites-conformes-ia):
+        # its ETag differs, or a cache holding both could be told to reuse the wrong one.
+        markdown = request.get_preferred_type(["text/html", "text/markdown"]) == "text/markdown"
+        etag = quote_etag(site_version() + ("-md" if markdown else ""))
         if etag in parse_etags(request.headers.get("If-None-Match", "")):
             response = HttpResponseNotModified()
             response["ETag"] = etag

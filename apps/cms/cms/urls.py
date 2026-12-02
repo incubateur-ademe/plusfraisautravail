@@ -7,8 +7,10 @@ from django.conf.urls.static import static
 from django.db import connection
 from django.http import HttpResponse
 from django.urls import include, path
+from django.utils.translation import gettext_lazy as _
 from django.views.defaults import page_not_found, permission_denied, server_error
 from django.views.generic.base import RedirectView, TemplateView
+from sites_conformes.core.search_view_loader import get_search_results_view
 from wagtail.admin import urls as wagtailadmin_urls
 from wagtail.api.v2.router import WagtailAPIRouter
 from wagtail.api.v2.views import PagesAPIViewSet
@@ -35,6 +37,7 @@ def healthz(request):
 urlpatterns = [
     path("healthz/", healthz, name="healthz"),
     path("sitemap.xml", sitemap, name="xml_sitemap"),
+    path("", include("sites_conformes_ia.urls")),  # llms.txt
     path(settings.WAGTAILADMIN_PATH, include(wagtailadmin_urls)),
     path("documents/", include(wagtaildocs_urls)),
     path("api/v2/", api_router.urls),
@@ -57,6 +60,9 @@ urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 # Media of a preview (cms/preview.py); elsewhere, its table is empty: 404.
 urlpatterns.append(path("storage/", include("sites_conformes.db_storage.urls")))
 urlpatterns += i18n_patterns(
+    # The view named by SEARCH_VIEW (search ranked by Albert, sites-conformes-ia). Upstream
+    # wires it in its project config/urls.py too: sites_conformes.core.urls has the default one.
+    path(_("search/"), get_search_results_view(), name="cms_search"),
     path("", include("sites_conformes.core.urls")),
     prefix_default_language=False,
 )
