@@ -51,7 +51,7 @@ jobs:
       coverage: ${{ steps.coverage.outputs.total }}
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: cms
           POSTGRES_PASSWORD: cms

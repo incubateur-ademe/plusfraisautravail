@@ -2,7 +2,7 @@
 # with PostgreSQL Anonymizer from the Dalibo Labs repository and the AWS CLI
 # (Scaleway Object Storage is S3-compatible).
 # Pinned by digest (Renovate updates it): this image reads production data.
-FROM postgres:16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+FROM postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 ARG ANON_VERSION=3.3.2
 ARG ANON_DEB_SHA256=1ddf823a97ec39d4369264b1a30e21fb0cb6975ec7a4c9865e6c103173a68723
