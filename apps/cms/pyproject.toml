@@ -29,12 +29,13 @@ dependencies = [
 # numerique-gouv/sites-conformes#630 (swappable BlogEntryPage, on top of the
 # categories stack #598→#629), the image PRs #687, #673 and #672 (e2e of the
 # ratios, Lighthouse audit, <picture> tag), and responsive images with lazy
-# loading, heroes fetched first and the Marianne fonts preloaded. Back to
+# loading, heroes fetched first and the Marianne fonts preloaded, and the block
+# previews of the block picker (numerique-gouv/sites-conformes#723). Back to
 # upstream once they are merged there. Source archive rather than a git
 # source: the CMS image has no git.
 # The category migrations are renumbered at each rebase of the stack on
 # upstream: see cms/pages/management/commands/renumber_migrations.py.
-sites-conformes = { url = "https://github.com/fabienheureux/sites-conformes/archive/96d32b769f57ac6fe09a95b8ea4bc33798d8bcd0.tar.gz" }
+sites-conformes = { url = "https://github.com/fabienheureux/sites-conformes/archive/214dbe5cc601818be073c3eea5697c4687a267ac.tar.gz" }
 wagtail-notion-form = { path = "../../packages/wagtail-notion-form", editable = true }
 sites-conformes-footer-partners = { path = "../../packages/sites-conformes-footer-partners", editable = true }
 sites-conformes-header-logo = { path = "../../packages/sites-conformes-header-logo", editable = true }

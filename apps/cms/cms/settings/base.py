@@ -36,6 +36,17 @@ INSTALLED_APPS = [
     # Before "wagtail": overrides its wagtailcore/shared/richtext.html, to wrap
     # the emojis of every rich text when it is rendered.
     "sites_conformes_rgaa",
+    # Override sites_conformes_core/blocks/footer.html, header.html and base.html - must
+    # come before "sites_conformes" (which ships those same template paths) so Django's
+    # app_directories loader (first INSTALLED_APPS match wins) picks these templates
+    # over the upstream ones.
+    "sites_conformes_footer_partners",
+    "sites_conformes_header_logo",
+    "sites_conformes_posthog",
+    # Before "wagtail": the package overrides Wagtail's wagtailcore/shared/block_preview.html
+    # (block previews in the block picker). The package doc puts its templates in
+    # TEMPLATES DIRS instead, which would win over the three override apps above.
+    "sites_conformes",
     "wagtail.contrib.forms",
     "wagtail.contrib.redirects",
     "wagtail.embeds",
@@ -266,14 +277,6 @@ INSTALLED_APPS.extend(
         # run before the sites_conformes.core ones that depend on it.
         "cms.pages",
         "dsfr",
-        # Override sites_conformes_core/blocks/footer.html and header.html - must come
-        # before "sites_conformes" (which ships those same template paths) so Django's
-        # app_directories loader (first INSTALLED_APPS match wins) picks these
-        # templates over the upstream ones.
-        "sites_conformes_footer_partners",
-        "sites_conformes_header_logo",
-        "sites_conformes_posthog",
-        "sites_conformes",
         "sites_conformes.customimages",
         "sites_conformes.db_storage",  # media of a preview (cms/preview.py)
         "sites_conformes.blog",
@@ -281,6 +284,9 @@ INSTALLED_APPS.extend(
         "sites_conformes.events",
         "sites_conformes.forms",
         "sites_conformes.menus",
+        # No "sites_conformes.dashboard", unlike the package install doc: it needs wagtail_2fa,
+        # django_otp and settings the package gives no default for (RELEASES_URL, ...), and
+        # replaces the admin home and login pages.
         "treebeard",  # translations of the category tree form
         "wagtail_in_a_tree",  # category tree listing in the admin
         "wagtail.contrib.settings",
