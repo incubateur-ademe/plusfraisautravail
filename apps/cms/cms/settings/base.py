@@ -286,6 +286,7 @@ INSTALLED_APPS.extend(
         # replaces the admin home and login pages.
         "treebeard",  # translations of the category tree form
         "wagtail_in_a_tree",  # category tree listing in the admin
+        "wagtail_command_palette",  # Cmd+K search of the admin, blocks included
         "wagtail.contrib.settings",
         "wagtail.contrib.typed_table_block",
         "wagtail.contrib.routable_page",
