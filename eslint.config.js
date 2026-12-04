@@ -32,4 +32,11 @@ export default defineConfig([
       globals: globals.node,
     },
   },
+  {
+    // Scripts the Django packages serve to the browser.
+    files: ['packages/**/static/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
 ])

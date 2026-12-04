@@ -33,6 +33,9 @@ USE_X_FORWARDED_HOST = os.environ.get("USE_X_FORWARDED_HOST", "false").lower() =
 FORCE_SCRIPT_NAME = ""
 
 INSTALLED_APPS = [
+    # Before "wagtail": overrides its wagtailcore/shared/richtext.html, to wrap
+    # the emojis of every rich text when it is rendered.
+    "sites_conformes_rgaa",
     "wagtail.contrib.forms",
     "wagtail.contrib.redirects",
     "wagtail.embeds",
@@ -288,7 +291,6 @@ INSTALLED_APPS.extend(
         "wagtailmarkdown",
         "sites_conformes.proconnect",
         "wagtail_notion_form",
-        "sites_conformes_rgaa",
         "sites_conformes_faq",
     ]
 )

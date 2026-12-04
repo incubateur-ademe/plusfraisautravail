@@ -13,51 +13,43 @@ purement décoratif, le texte environnant porte déjà le sens.
 
 ## Ce que fait ce package
 
-1. **`sites_conformes_rgaa.emoji_wrapping`** : le module central, testé
-   indépendamment. `wrap_emojis_in_html(html)` transforme une chaîne
-   HTML, `wrap_emojis_in_streamfield_raw_data(raw_data)` parcourt
-   récursivement la structure JSON brute d'un StreamField.
-2. **Commande `wrap_emojis`** : parcourt toutes les pages (tous les
-   `RichTextField` et `StreamField` détectés automatiquement via
-   l'introspection des modèles Wagtail) et enveloppe les emojis trouvés.
-3. **Hook `before_publish_page`** : enveloppe automatiquement les emojis
-   d'une page à chaque publication, pour que les nouvelles pages n'aient
-   jamais besoin de la commande manuelle.
+Les emojis sont enveloppés **au rendu** des textes riches, jamais dans le
+contenu enregistré : le package surcharge le gabarit
+`wagtailcore/shared/richtext.html` de Wagtail, par lequel passent les
+`RichTextField`, les `RichTextBlock` et le filtre `richtext`. Rien à
+lancer, rien à republier, et l'éditeur garde un contenu sans balisage
+ajouté.
 
-Idempotent : ré-exécuter la commande ou republier une page déjà
-enveloppée ne modifie rien (les spans déjà posés sont détectés et
-ignorés).
+Les champs en texte brut (titres en `CharBlock`, noms de catégories) ne
+sont pas concernés.
 
 ## Installation
 
 ```bash
-uv add --editable ../../packages/sites-conformes-rgaa
+uv add sites-conformes-rgaa
 ```
 
-Ajouter à `INSTALLED_APPS` (pas de contrainte d'ordre - ce package ne
-surcharge aucun template) :
+Ajouter à `INSTALLED_APPS`, **avant `"wagtail"`** pour que le gabarit du
+package l'emporte sur celui de Wagtail :
 
 ```python
-INSTALLED_APPS += ["sites_conformes_rgaa"]
+INSTALLED_APPS = ["sites_conformes_rgaa", ..., "wagtail", ...]
 ```
 
-## Utilisation
+## Vérificateur de contenu de Wagtail
 
-```bash
-python manage.py wrap_emojis          # toutes les pages
-python manage.py wrap_emojis --dry-run  # aperçu sans écrire
-```
+Le package remplace le vérificateur de la barre d'outils Wagtail (aperçu
+dans l'éditeur et pages vues connecté) par `RgaaContentCheckerItem` :
 
-Les nouvelles publications sont couvertes automatiquement par le hook -
-la commande sert surtout au rattrapage du contenu existant, ou en CI/CD
-après une migration de contenu.
+- il lance toutes les règles axe rattachées à un test RGAA (étiquette
+  `RGAAv4`, 66 règles dans axe 4.11), en plus des règles par défaut de
+  Wagtail ;
+- il signale les emojis lus par les lecteurs d'écran, c'est-à-dire ceux
+  restés hors d'un élément `aria-hidden="true"` : titres et libellés en
+  texte brut, pour lesquels la seule correction est de retirer l'emoji.
+  La vérification est faite par `static/sites_conformes_rgaa/emoji_check.js`,
+  enregistré avec `window.wagtail.userbar.registerCheck`.
 
-## Limites connues
-
-Le vérificateur d'accessibilité Wagtail (axe-core, intégré à l'éditeur)
-ne peut pas être étendu avec une règle personnalisée détectant les
-emojis non enveloppés : les fonctions `evaluate` des checks axe
-personnalisés sont figées dans le bundle JS compilé de Wagtail
-(`wagtailadmin/js/userbar.js`), et ne peuvent pas être injectées depuis
-une application Django. Voir la discussion dans `UPSTREAM_SUGGESTIONS.md`
-à la racine du monorepo.
+Les messages des règles axe que Wagtail ne traduit pas restent en anglais.
+Les règles automatiques ne couvrent qu'une partie du RGAA : elles ne
+remplacent pas un audit.
