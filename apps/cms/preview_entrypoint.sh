@@ -57,6 +57,6 @@ user.save()
 ' > /dev/null
 unset PREVIEW_ADMIN_PASSWORD # not for the served application
 # The dump has no search index (built from raw content).
-[ "$(run -At -c 'SELECT count(*) FROM wagtailsearch_indexentry')" != 0 ] || python manage.py update_index > /dev/null
+[ "$(run -At -c 'SELECT count(*) FROM wagtailsearch_indexentry')" != 0 ] || { python manage.py update_index && python manage.py update_block_index; } > /dev/null
 
 exec ./entrypoint.sh

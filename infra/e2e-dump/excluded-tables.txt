@@ -11,6 +11,8 @@ pfat_api_cache
 # Search index: built from raw content (drafts, masked fields), rebuilt by
 # e2e/restore.sh (update_index).
 wagtailsearch_indexentry
+# Blocks of the Cmd+K palette: rebuilt by manage_jobs.sh (update_block_index).
+wagtail_command_palette_blockentry
 # Leftovers of wagtail-localize, uninstalled: empty in production and unknown
 # to the code, so the CI test cannot check their columns.
 wagtail_localize_*

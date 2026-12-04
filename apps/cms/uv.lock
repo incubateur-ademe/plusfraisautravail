@@ -2490,6 +2490,7 @@ dependencies = [
     { name = "sites-conformes-header-logo" },
     { name = "sites-conformes-posthog" },
     { name = "sites-conformes-rgaa" },
+    { name = "wagtail-command-palette" },
     { name = "wagtail-in-a-tree" },
     { name = "wagtail-notion-form" },
     { name = "whitenoise" },
@@ -2527,6 +2528,7 @@ requires-dist = [
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
     { name = "sites-conformes-posthog", editable = "../../packages/sites-conformes-posthog" },
     { name = "sites-conformes-rgaa", editable = "../../packages/sites-conformes-rgaa" },
+    { name = "wagtail-command-palette", specifier = ">=0.2.0" },
     { name = "wagtail-in-a-tree", specifier = ">=0.1.0" },
     { name = "wagtail-notion-form", editable = "../../packages/wagtail-notion-form" },
     { name = "whitenoise", specifier = ">=6.8" },
@@ -2801,6 +2803,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/12/9a/b7166a0f7cee7121f61d5c002203bc46a7e2a472bf563adf9a60ee32614c/wagtail_2fa-1.8.0.tar.gz", hash = "sha256:cd38f66a4d0ea6d63f3fa3d963ab24095f12f55c12340eab92df06a2339ce3a6", size = 25272, upload-time = "2026-03-02T15:38:11.114Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/bb/6f14801cacee011c696b4f12de5ff28e11556ae996ab46d06dbc3f72d915/wagtail_2fa-1.8.0-py3-none-any.whl", hash = "sha256:cfd3d2678c53f16f3af4b0f7587c1fd0508488cbf70bc0176151bcf2369a093f", size = 41064, upload-time = "2026-03-02T15:38:10.039Z" },
+]
+
+[[package]]
+name = "wagtail-command-palette"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "modelsearch" },
+    { name = "wagtail" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1e/57/081455565425845008c696bbc6c385d8a303c89e1d02f033ece04fa72e1f/wagtail_command_palette-0.2.0.tar.gz", hash = "sha256:d51df0f7a46aaa43ca690d7b61959cf412d6fc2eb1fdb74b1e403b9fbae6b673", size = 16104, upload-time = "2026-12-04T14:45:26.958Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4d/a1/305cc4a439eaaf4028a059f7ba694ee2323ad162b543360078676a9eb838/wagtail_command_palette-0.2.0-py3-none-any.whl", hash = "sha256:d6f364d6abc8dc12d6a0fcd34cf5b289c081ad42aeb70175e5625a4dc037a329", size = 23552, upload-time = "2026-12-04T14:45:25.923Z" },
 ]
 
 [[package]]
