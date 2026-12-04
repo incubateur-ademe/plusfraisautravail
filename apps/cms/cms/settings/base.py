@@ -33,6 +33,9 @@ USE_X_FORWARDED_HOST = os.environ.get("USE_X_FORWARDED_HOST", "false").lower() =
 FORCE_SCRIPT_NAME = ""
 
 INSTALLED_APPS = [
+    # Before "wagtail": overrides its wagtailcore/shared/richtext.html, to wrap
+    # the emojis of every rich text when it is rendered.
+    "sites_conformes_rgaa",
     # Override sites_conformes_core/blocks/footer.html, header.html and base.html - must
     # come before "sites_conformes" (which ships those same template paths) so Django's
     # app_directories loader (first INSTALLED_APPS match wins) picks these templates
@@ -294,7 +297,6 @@ INSTALLED_APPS.extend(
         "wagtailmarkdown",
         "sites_conformes.proconnect",
         "wagtail_notion_form",
-        "sites_conformes_rgaa",
         "sites_conformes_faq",
     ]
 )

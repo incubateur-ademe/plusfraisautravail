@@ -2526,7 +2526,7 @@ requires-dist = [
     { name = "sites-conformes-footer-partners", editable = "../../packages/sites-conformes-footer-partners" },
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
     { name = "sites-conformes-posthog", editable = "../../packages/sites-conformes-posthog" },
-    { name = "sites-conformes-rgaa", editable = "../../packages/sites-conformes-rgaa" },
+    { name = "sites-conformes-rgaa", specifier = ">=0.2.0" },
     { name = "wagtail-in-a-tree", specifier = ">=0.1.0" },
     { name = "wagtail-notion-form", editable = "../../packages/wagtail-notion-form" },
     { name = "whitenoise", specifier = ">=6.8" },
@@ -2617,8 +2617,8 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "sites-conformes-rgaa"
-version = "0.1.0"
-source = { editable = "../../packages/sites-conformes-rgaa" }
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "django" },
@@ -2626,19 +2626,10 @@ dependencies = [
     { name = "sites-conformes" },
     { name = "wagtail" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "beautifulsoup4", specifier = ">=4.12" },
-    { name = "django", specifier = ">=5.0" },
-    { name = "emoji", specifier = ">=2.15" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
-    { name = "pytest-django", marker = "extra == 'dev'", specifier = ">=4.9" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7" },
-    { name = "sites-conformes", specifier = ">=4.0" },
-    { name = "wagtail", specifier = ">=6.0" },
+sdist = { url = "https://files.pythonhosted.org/packages/48/e6/1b936aa868d86c8f46938690f345b05ee1c70dcf7e6aafeae710c3acec36/sites_conformes_rgaa-0.2.0.tar.gz", hash = "sha256:cc1c6b9196aa2ca3d989a84244ead5b47646de3e542552015dd93946cb8236a4", size = 8143, upload-time = "2026-12-04T11:44:20.647Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/de/00/bb12f932bfb673088412a81253f6d99cfa63b8fdd7997191fcfef350aa7b/sites_conformes_rgaa-0.2.0-py3-none-any.whl", hash = "sha256:35c731889e236272e4ef60859e910b3fb15ca39d5eee6a7f5ceada7a910b4984", size = 12290, upload-time = "2026-12-04T11:44:19.702Z" },
 ]
-provides-extras = ["dev"]
 
 [[package]]
 name = "six"
