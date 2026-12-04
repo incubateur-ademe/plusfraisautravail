@@ -2528,7 +2528,7 @@ requires-dist = [
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
     { name = "sites-conformes-posthog", editable = "../../packages/sites-conformes-posthog" },
     { name = "sites-conformes-rgaa", editable = "../../packages/sites-conformes-rgaa" },
-    { name = "wagtail-command-palette", specifier = ">=0.1.0" },
+    { name = "wagtail-command-palette", specifier = ">=0.2.0" },
     { name = "wagtail-in-a-tree", specifier = ">=0.1.0" },
     { name = "wagtail-notion-form", editable = "../../packages/wagtail-notion-form" },
     { name = "whitenoise", specifier = ">=6.8" },
@@ -2807,16 +2807,16 @@ wheels = [
 
 [[package]]
 name = "wagtail-command-palette"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "modelsearch" },
     { name = "wagtail" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/03/c4/777dd35478fbb3251025e0d469c7b27db1a92faf673da2c8767b843d4f34/wagtail_command_palette-0.1.0.tar.gz", hash = "sha256:aa8f59dd1539040f9ef517f88cfc233b40a4995911e0106fdf1da2fe0b62dcc5", size = 14328, upload-time = "2026-12-04T14:03:55.138Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1e/57/081455565425845008c696bbc6c385d8a303c89e1d02f033ece04fa72e1f/wagtail_command_palette-0.2.0.tar.gz", hash = "sha256:d51df0f7a46aaa43ca690d7b61959cf412d6fc2eb1fdb74b1e403b9fbae6b673", size = 16104, upload-time = "2026-12-04T14:45:26.958Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/f1/bdc661644a6925d398f391bf0299dc1a2859f312e61175255444158c3ddf/wagtail_command_palette-0.1.0-py3-none-any.whl", hash = "sha256:589d2614a7621e3dbe25e3958d3179ce2277c81e23dda5e1c0eec9a0634668cb", size = 20368, upload-time = "2026-12-04T14:03:54.189Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/a1/305cc4a439eaaf4028a059f7ba694ee2323ad162b543360078676a9eb838/wagtail_command_palette-0.2.0-py3-none-any.whl", hash = "sha256:d6f364d6abc8dc12d6a0fcd34cf5b289c081ad42aeb70175e5625a4dc037a329", size = 23552, upload-time = "2026-12-04T14:45:25.923Z" },
 ]
 
 [[package]]
