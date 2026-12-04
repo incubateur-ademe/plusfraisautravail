@@ -11,8 +11,6 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
-        # Like Wagtail's own: a final newline would follow every rich text.
-        exclude: ^packages/sites-conformes-rgaa/.*/richtext\.html$
       - id: check-yaml
       - id: check-json
         # tsconfig files are JSON-with-comments; the strict JSON parser

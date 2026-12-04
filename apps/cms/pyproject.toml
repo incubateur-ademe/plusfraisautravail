@@ -18,7 +18,7 @@ dependencies = [
     "sites-conformes-footer-partners",
     "sites-conformes-header-logo",
     "sites-conformes-posthog",
-    "sites-conformes-rgaa",
+    "sites-conformes-rgaa>=0.2.0",
     "sites-conformes-faq",
     "wagtail-in-a-tree>=0.1.0",
     "pfat-api",
@@ -39,7 +39,6 @@ wagtail-notion-form = { path = "../../packages/wagtail-notion-form", editable = 
 sites-conformes-footer-partners = { path = "../../packages/sites-conformes-footer-partners", editable = true }
 sites-conformes-header-logo = { path = "../../packages/sites-conformes-header-logo", editable = true }
 sites-conformes-posthog = { path = "../../packages/sites-conformes-posthog", editable = true }
-sites-conformes-rgaa = { path = "../../packages/sites-conformes-rgaa", editable = true }
 sites-conformes-faq = { path = "../../packages/sites-conformes-faq", editable = true }
 pfat-api = { path = "../../packages/pfat-api", editable = true }
 
@@ -70,9 +69,8 @@ packages = ["cms"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "cms.settings.production"
-# The sites-conformes-rgaa tests run here too, so one run (and one coverage
-# report) covers the CMS and its local packages.
-testpaths = ["tests", "../../packages/sites-conformes-rgaa/sites_conformes_rgaa/tests"]
+# sites-conformes-rgaa comes from PyPI and is tested in its own repository.
+testpaths = ["tests"]
 addopts = "--cov --cov-report=term-missing:skip-covered"
 
 [tool.coverage.run]
@@ -85,7 +83,6 @@ source_pkgs = [
     "sites_conformes_footer_partners",
     "sites_conformes_header_logo",
     "sites_conformes_posthog",
-    "sites_conformes_rgaa",
     "wagtail_notion_form",
 ]
 omit = ["*/migrations/*", "*/tests/*", "*/settings/*"]
