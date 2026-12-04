@@ -76,6 +76,7 @@ Chaque SPA (`apps/autodiag`, `apps/alert-widget`, `apps/climadiag`) a son Storyb
 ```bash
 just e2e-spa            # rendu et accessibilité (axe) de chaque story, parcours de l'autodiag
 just e2e-spa-update-snapshots  # régénère les captures de référence (Docker, même image que la CI)
+just e2e-axe-live        # accessibilité (règles axe du RGAA) de chaque page du plan du site en prod ; chaque lundi en CI
 ```
 `E2E_COVERAGE=1` mesure ce que les tests e2e exercent, à part de la couverture des tests unitaires : côté serveur pour `npm run test:e2e` (rapport : `cd apps/cms && uv run coverage report --data-file=../../e2e/.cache/coverage/server.coverage --fail-under=0`), côté navigateur pour `just e2e-spa` (résumé affiché à la fin). En CI, les deux s'affichent dans le résumé des jobs.
 
