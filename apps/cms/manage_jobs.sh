@@ -13,6 +13,9 @@ python manage.py renumber_migrations
 python manage.py migrate --noinput
 # Idempotent: the database table of the "pfat_api" cache (cms/settings/base.py).
 python manage.py createcachetable
+# Blocks of the Cmd+K palette (wagtail_command_palette). Saves keep them in sync;
+# ponytail: reindexes every object at each deploy, a one-off if it gets slow.
+python manage.py update_block_index > /dev/null
 # The nightly e2e dump (infra/e2e-dump) reads with the e2e_dump role, whose
 # Scaleway "readonly" privilege only covers the tables that existed when it
 # was applied: grant the ones this deploy's migrations created.

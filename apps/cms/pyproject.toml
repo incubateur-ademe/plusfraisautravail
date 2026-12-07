@@ -21,6 +21,7 @@ dependencies = [
     "sites-conformes-rgaa",
     "sites-conformes-faq",
     "wagtail-in-a-tree>=0.1.0",
+    "wagtail-command-palette>=0.2.1",
     "pfat-api",
 ]
 
