@@ -15,7 +15,7 @@
   "dependencies": {
     "@codegouvfr/react-dsfr": "^1.31.1",
     "@sentry/react": "^11.12.0",
-    "js-yaml": "^4.1.1",
+    "js-yaml": "^5.0.0",
     "publicodes": "^1.10.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
