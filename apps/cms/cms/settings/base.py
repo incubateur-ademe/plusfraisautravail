@@ -298,6 +298,7 @@ INSTALLED_APPS.extend(
         "sites_conformes.proconnect",
         "wagtail_notion_form",
         "sites_conformes_faq",
+        "wagtail_block_clipboard",  # copy and paste of StreamField blocks in the admin
     ]
 )
 
