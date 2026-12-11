@@ -154,6 +154,11 @@ e2e-serve:
 e2e-spa:
     npm run test:spa
 
+# Accessibility digest (axe, RGAA rules) of every page of the sitemap, on
+# production or on LIVE_URL. Runs every Monday in CI (axe-weekly.yml).
+e2e-axe-live:
+    cd e2e && npx playwright test --config live.config.ts
+
 # Regenerate the reference screenshots of the stories, in the same Linux
 # image as CI (fonts render differently on macOS). Review the PNG diff before committing.
 e2e-spa-update-snapshots:
