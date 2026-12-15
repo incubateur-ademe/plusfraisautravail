@@ -12,34 +12,61 @@
   text-overflow: ellipsis;
 }
 
-/* Le panneau passe par-dessus les résultats au lieu de les pousser, comme un menu du DSFR. */
+/* Le panneau s'ouvre sous son bouton, de la même largeur, par-dessus les résultats : l'allure
+   d'un .fr-menu du DSFR (fond « overlap », ombre « overlap », même plan). Défilement interne au-delà
+   de 20rem, pour qu'une longue liste ne couvre jamais tout l'écran. */
 .pfat-filter__panel {
   position: absolute;
   z-index: calc(var(--ground) + 1000);
   top: 100%;
   left: 0;
-  min-width: 100%;
-  max-width: min(24rem, 90vw);
+  right: 0;
   background-color: var(--background-overlap-grey);
   filter: drop-shadow(var(--overlap-shadow));
 }
 
 .pfat-filter__panel.fr-collapse--expanded {
-  max-height: 22rem;
-}
-
-.pfat-filter__panel > .fr-fieldset,
-.pfat-filter__apply {
-  margin: 1rem;
+  max-height: min(20rem, 60vh);
+  overscroll-behavior: contain;
 }
 
 .pfat-filter__panel > .fr-fieldset {
+  margin: 0;
+  padding: 1rem 1rem 0.5rem;
+}
+
+/* Sous-catégories en retrait, en sélection unique (single_choice_rows). */
+.pfat-filter__depth-1 {
+  padding-left: 1.5rem;
+}
+
+.pfat-filter__depth-2,
+.pfat-filter__depth-3 {
+  padding-left: 3rem;
+}
+
+.pfat-catalog-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+
+.pfat-catalog-active .fr-tags-group {
   margin-bottom: 0;
 }
 
+.pfat-catalog-active__reset {
+  margin-bottom: 1rem;
+}
+
+/* Le script met les résultats à jour à chaque choix : plus besoin du bouton. */
+.pfat-catalog-filters--auto .pfat-catalog-filters__submit {
+  display: none;
+}
+
 /* Sans JS, le DSFR ne déplie pas les .fr-collapse : les listes restent ouvertes, dans le flux. */
-:root:not([data-fr-js]) .pfat-filter__toggle,
-:root:not([data-fr-js]) .pfat-filter__apply {
+:root:not([data-fr-js]) .pfat-filter__toggle {
   display: none;
 }
 
@@ -48,7 +75,7 @@
   --collapse-max-height: none;
   position: static;
   visibility: visible;
-  max-height: 22rem;
+  max-height: 20rem;
   overflow-y: auto;
   filter: none;
 }
