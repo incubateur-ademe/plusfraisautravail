@@ -1,0 +1,54 @@
+/* Filtres des pages catalogue (cms/catalog_filters.html) : listes déroulantes à cases à cocher. */
+
+.pfat-filter {
+  position: relative;
+}
+
+.pfat-filter__toggle {
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Le panneau passe par-dessus les résultats au lieu de les pousser, comme un menu du DSFR. */
+.pfat-filter__panel {
+  position: absolute;
+  z-index: calc(var(--ground) + 1000);
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  max-width: min(24rem, 90vw);
+  background-color: var(--background-overlap-grey);
+  filter: drop-shadow(var(--overlap-shadow));
+}
+
+.pfat-filter__panel.fr-collapse--expanded {
+  max-height: 22rem;
+}
+
+.pfat-filter__panel > .fr-fieldset,
+.pfat-filter__apply {
+  margin: 1rem;
+}
+
+.pfat-filter__panel > .fr-fieldset {
+  margin-bottom: 0;
+}
+
+/* Sans JS, le DSFR ne déplie pas les .fr-collapse : les listes restent ouvertes, dans le flux. */
+:root:not([data-fr-js]) .pfat-filter__toggle,
+:root:not([data-fr-js]) .pfat-filter__apply {
+  display: none;
+}
+
+:root:not([data-fr-js]) .pfat-filter__panel {
+  --collapse: 0;
+  --collapse-max-height: none;
+  position: static;
+  visibility: visible;
+  max-height: 22rem;
+  overflow-y: auto;
+  filter: none;
+}

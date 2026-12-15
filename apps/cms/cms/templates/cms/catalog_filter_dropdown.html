@@ -1,0 +1,70 @@
+{% load i18n %}
+{% comment %}
+  Une liste déroulante de cms/catalog_filters.html. Reçoit name ("category" ou "tag"), index,
+  group_label, count et, selon name, chips (FilterChip) ou tags.
+  Cases à cocher en sélection multiple, boutons radio en sélection unique : en sélection unique
+  sites-conformes ne garde qu'une catégorie et qu'une étiquette.
+{% endcomment %}
+<div class="fr-col-12 fr-col-sm-6 fr-col-md-4 fr-col-lg-3">
+  <div class="pfat-filter">
+    <p class="fr-label" id="catalog-filter-{{ name }}-{{ index }}-label">{{ group_label }}</p>
+    <button type="button"
+            class="fr-select pfat-filter__toggle"
+            id="catalog-filter-{{ name }}-{{ index }}-toggle"
+            aria-expanded="false"
+            aria-controls="catalog-filter-{{ name }}-{{ index }}"
+            aria-labelledby="catalog-filter-{{ name }}-{{ index }}-label catalog-filter-{{ name }}-{{ index }}-toggle">
+      {% if count %}
+        {{ count }} sélectionné{% if count > 1 %}s{% endif %}
+      {% else %}
+        Tout afficher
+      {% endif %}
+    </button>
+    <div class="fr-collapse pfat-filter__panel" id="catalog-filter-{{ name }}-{{ index }}">
+      <fieldset class="fr-fieldset fr-mb-0">
+        <legend class="fr-fieldset__legend fr-sr-only">{{ group_label }}</legend>
+        {% if name == "category" %}
+          {% for chip in chips %}
+            <div class="fr-fieldset__element">
+              {% if page.filter_selection == page.SINGLE_FILTER %}
+                <div class="fr-radio-group fr-radio-group--sm">
+                  <input type="radio"
+                         id="catalog-filter-{{ name }}-{{ index }}-{{ chip.category.slug }}"
+                         name="category"
+                         value="{{ chip.category.slug }}"
+                         {% if chip.checked %}checked{% endif %}>
+                  <label class="fr-label" for="catalog-filter-{{ name }}-{{ index }}-{{ chip.category.slug }}">{{ chip.category.name }}</label>
+                </div>
+              {% else %}
+                <div class="fr-checkbox-group fr-checkbox-group--sm">
+                  {# Décocher une catégorie décoche aussi ses sous-catégories, qu'elle masque. #}
+                  <input type="checkbox"
+                         id="catalog-filter-{{ name }}-{{ index }}-{{ chip.category.slug }}"
+                         name="category"
+                         value="{{ chip.category.slug }}"
+                         data-path="{{ chip.path }}"
+                         {% if chip.checked %}checked{% endif %}>
+                  <label class="fr-label" for="catalog-filter-{{ name }}-{{ index }}-{{ chip.category.slug }}">{{ chip.category.name }}</label>
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% else %}
+          {% for tag in tags %}
+            <div class="fr-fieldset__element">
+              <div class="{% if page.filter_selection == page.SINGLE_FILTER %}fr-radio-group fr-radio-group--sm{% else %}fr-checkbox-group fr-checkbox-group--sm{% endif %}">
+                <input type="{% if page.filter_selection == page.SINGLE_FILTER %}radio{% else %}checkbox{% endif %}"
+                       id="catalog-filter-{{ name }}-{{ index }}-{{ tag.slug }}"
+                       name="tag"
+                       value="{{ tag.slug }}"
+                       {% if tag.slug in selected_tag_slugs %}checked{% endif %}>
+                <label class="fr-label" for="catalog-filter-{{ name }}-{{ index }}-{{ tag.slug }}">{{ tag.name }}</label>
+              </div>
+            </div>
+          {% endfor %}
+        {% endif %}
+      </fieldset>
+      <button type="submit" class="fr-btn fr-btn--sm pfat-filter__apply">Appliquer</button>
+    </div>
+  </div>
+</div>

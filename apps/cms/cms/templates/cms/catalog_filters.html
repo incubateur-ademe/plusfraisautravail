@@ -1,0 +1,50 @@
+{% load i18n wagtailcore_tags catalog_filters %}
+{% comment %}
+  Filtres des pages catalogue, en une ligne au-dessus des résultats : une liste déroulante par
+  groupe de catégories (CategoryFilters.rows de sites-conformes, comme
+  sites_conformes_core/blocks/index_filter_category_tree.html) et une pour les étiquettes.
+
+  Le DSFR livré par django-dsfr (v1.14) n'a pas encore la « liste déroulante riche » : chaque liste
+  est faite de composants DSFR existants, un bouton à l'allure de .fr-select qui déplie
+  (.fr-collapse, géré par le JS du DSFR) une liste de cases à cocher (ou de boutons radio en
+  sélection unique). Sans JS, les listes restent dépliées et le bouton « Filtrer » envoie le
+  formulaire : les URL restent ?category=a&category=b&tag=c#posts-list.
+{% endcomment %}
+  <form method="get"
+        action="{% pageurl page %}#posts-list"
+        class="pfat-catalog-filters fr-mb-4w"
+        aria-labelledby="catalog-filters-title">
+    <h2 class="fr-sr-only" id="catalog-filters-title">{% translate "Filters" %}</h2>
+    <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--bottom">
+      {% if page.filter_by_category and category_filters.has_filters %}
+        {% for parent, chips in category_filters.rows %}
+          {% firstof parent.name _("Filter by category") as group_label %}
+          {% include "cms/catalog_filter_dropdown.html" with name="category" index=forloop.counter count=chips|checked_count %}
+        {% endfor %}
+      {% else %}
+        {# Sans filtre de catégorie, les catégories cochées par un lien suivent le formulaire. #}
+        {% for category in category_filters.selected %}<input type="hidden" name="category" value="{{ category.slug }}">{% endfor %}
+      {% endif %}
+
+      {% if tags and page.filter_by_tag %}
+        {% translate "Filter by tag" as group_label %}
+        {% include "cms/catalog_filter_dropdown.html" with name="tag" index=0 count=tags|selected_count:selected_tag_slugs %}
+      {% else %}
+        {% for tag_slug in selected_tag_slugs %}<input type="hidden" name="tag" value="{{ tag_slug }}">{% endfor %}
+      {% endif %}
+
+      <div class="fr-col-12 fr-col-sm-6 fr-col-md-4 fr-col-lg-3">
+        <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm">
+          <li>
+            <button type="submit" class="fr-btn">Filtrer</button>
+          </li>
+          {% if category_filters.selected or selected_tag_slugs %}
+            <li>
+              <a class="fr-btn fr-btn--tertiary fr-btn--icon-left fr-icon-close-line"
+                 href="{% pageurl page %}#posts-list">Réinitialiser les filtres</a>
+            </li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+  </form>
