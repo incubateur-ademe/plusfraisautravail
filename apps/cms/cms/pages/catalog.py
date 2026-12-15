@@ -13,14 +13,21 @@ La carte de chaque fiche lit son image dans l'en-tête (``entry.cover``, premier
 affichées sont convertis ensemble, une requête par type de bloc pour toute la page.
 
 Les étiquettes proposées (``get_tags``, avec le nombre de pages de chacune) étaient recalculées à
-chaque ``page.show_filters`` du gabarit : elles sont gardées sur la page le temps de la requête.
+chaque ``page.show_filters`` du gabarit : elles sont gardées sur la page de ``get_context`` jusqu'au
+rendu de la réponse, puis oubliées.
+
+Le jour où sites-conformes pagine lui-même, ``test_upstream_still_ignores_pagination`` échoue :
+retirer alors la correction de la pagination d'ici.
 """
 
+import logging
 from collections import defaultdict
 
 from django.core.paginator import Page as PaginatorPage
 from sites_conformes.core.models import CatalogIndexPage
 from wagtail.blocks import StreamValue
+
+logger = logging.getLogger(__name__)
 
 
 def prefetch_stream_blocks(entries, field_name="hero"):
@@ -46,6 +53,15 @@ def prefetch_stream_blocks(entries, field_name="hero"):
 
 _upstream_get_context = CatalogIndexPage.get_context
 _upstream_get_tags = CatalogIndexPage.get_tags
+_upstream_serve = CatalogIndexPage.serve
+_upstream_serve_preview = CatalogIndexPage.serve_preview
+_warned = set()
+
+
+def warn_once(message):
+    if message not in _warned:
+        _warned.add(message)
+        logger.warning(message)
 
 
 def get_tags(self):
@@ -53,22 +69,56 @@ def get_tags(self):
     return _upstream_get_tags(self) if tags is None else tags
 
 
+def forget_request_tags(page):
+    page.__dict__.pop("_request_tags", None)
+
+
 def get_context(self, request, *args, **kwargs):
     # Le même queryset pour le contexte et chaque page.show_filters : évalué une seule fois.
+    forget_request_tags(self)
     self._request_tags = _upstream_get_tags(self)
     context = _upstream_get_context(self, request, *args, **kwargs)
-    entries = context["entries"]
+    entries = context.get("entries")
     if not isinstance(entries, PaginatorPage):
+        if "paginator" not in context:
+            warn_once(
+                "CatalogIndexPage.get_context sans paginator : fiches laissées telles quelles."
+            )
+            return context
         # Le paginateur de sites-conformes, sur les fiches déjà filtrées. get_page ramène une
         # page invalide (?page=abc) à la première et une page hors limites à la dernière.
         entries = context["paginator"].get_page(request.GET.get("page"))
         context["entries"] = entries
-    entries.object_list = list(entries.object_list)
-    prefetch_stream_blocks(entries.object_list)
+    try:
+        # Parcourir la page de résultats la convertit en liste, comme le ferait le gabarit.
+        prefetch_stream_blocks(entries)
+    except Exception:
+        # Les en-têtes se chargeront fiche par fiche, comme sans ce regroupement.
+        logger.exception("Regroupement des en-têtes des fiches du catalogue impossible")
     return context
+
+
+def forget_tags_after(page, response):
+    """Oublie les étiquettes une fois la réponse rendue : le gabarit les lit encore au rendu."""
+    if hasattr(response, "add_post_render_callback"):
+        response.add_post_render_callback(lambda _: forget_request_tags(page))
+    else:
+        forget_request_tags(page)
+    return response
+
+
+def serve(self, request, *args, **kwargs):
+    return forget_tags_after(self, _upstream_serve(self, request, *args, **kwargs))
+
+
+def serve_preview(self, request, *args, **kwargs):
+    # RoutablePageMixin.serve_preview appelle la vue de la route sans passer par serve.
+    return forget_tags_after(self, _upstream_serve_preview(self, request, *args, **kwargs))
 
 
 def patch_catalog_index_page():
     """Appelé une fois, au démarrage (PagesConfig.ready)."""
     CatalogIndexPage.get_context = get_context
     CatalogIndexPage.get_tags = get_tags
+    CatalogIndexPage.serve = serve
+    CatalogIndexPage.serve_preview = serve_preview

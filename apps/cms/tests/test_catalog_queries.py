@@ -26,7 +26,21 @@ def plain_storages(settings):
     }
 
 
-def build_catalog(n, selection=CatalogIndexPage.MULTIPLE_FILTERS):
+def hero(block_type, image):
+    """Un en-tête du type donné, avec l'image en couverture de la carte (``entry.cover``)."""
+    block = ContentPage._meta.get_field("hero").stream_block.child_blocks[block_type]
+    image_value = {"image": image.pk, "decorative": True, "alt_text": ""}
+    raw = {
+        "old_hero": {"header_image": image_value},
+        "hero_text_image": {"image": image_value, "buttons": []},
+        # L'image de ces deux en-têtes est un bloc qui contient l'image et son cadrage.
+        "hero_text_wide_image": {"image": {"image": image_value}, "buttons": []},
+        "hero_text_background_image": {"image": {"image": image_value}, "buttons": []},
+    }[block_type]
+    return [(block_type, block.to_python(raw))]
+
+
+def build_catalog(n, selection=CatalogIndexPage.MULTIPLE_FILTERS, hero_type="old_hero"):
     """Comme /inspirations/ : trois groupes de catégories, des étiquettes, une image par fiche.
     Plus de fiches, c'est aussi plus de catégories (jusqu'à 6 par groupe) et d'étiquettes."""
     root = Site.objects.get(is_default_site=True).root_page
@@ -47,13 +61,12 @@ def build_catalog(n, selection=CatalogIndexPage.MULTIPLE_FILTERS):
         groups.append(children)
     tags = [Tag.objects.create(name=f"Étiquette {t}", slug=f"tag-{t}") for t in range(min(n, 5))]
     image = get_image_model().objects.create(title="Couverture", file=get_test_image_file())
-    image.decorative, image.contextual_alt_text = True, ""
     for i in range(n):
         entry = ContentPage(
             title=f"Fiche {i}",
             slug=f"fiche-{i}",
             search_description="Une fiche",
-            hero=[("old_hero", {"header_image": image})],
+            hero=hero(hero_type, image),
         )
         page.add_child(instance=entry)
         for children in groups:
@@ -105,4 +118,26 @@ def test_query_count_does_not_grow_with_entries(client, query, selection):
     report = "\n".join(f"{c}x {sql[:300]}" for sql, c in dupes)
     assert len(counts[3]) == len(counts[15]), f"{len(counts[3])} != {len(counts[15])}\n{report}"
     # En-tête, menus et pied de page compris (40 ou 41 avec un filtre d'étiquettes).
+    assert len(counts[15]) <= MAX_QUERIES, report
+
+
+@pytest.mark.parametrize(
+    "hero_type",
+    ["old_hero", "hero_text_image", "hero_text_wide_image", "hero_text_background_image"],
+)
+def test_query_count_does_not_grow_with_entries_whatever_the_header(client, hero_type):
+    counts = {}
+    for n in (3, 15):
+        catalog = build_catalog(n, hero_type=hero_type)
+        response, queries = count_queries(client, catalog.url)
+        # La carte montre bien l'image de l'en-tête.
+        assert response.content.decode().count('class="fr-card__img"') == n
+        counts[n] = queries
+        catalog.delete()
+        Category.objects.all().delete()
+        Tag.objects.all().delete()
+
+    dupes = Counter(normalize(q) for q in counts[15]).most_common(5)
+    report = "\n".join(f"{c}x {sql[:300]}" for sql, c in dupes)
+    assert len(counts[3]) == len(counts[15]), f"{len(counts[3])} != {len(counts[15])}\n{report}"
     assert len(counts[15]) <= MAX_QUERIES, report

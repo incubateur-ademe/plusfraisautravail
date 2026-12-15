@@ -2,14 +2,18 @@
 filtrées ou non ; les liens de pagination gardent les filtres, et changer de filtre revient à la
 première page."""
 
+import logging
 import re
 from html import unescape
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.core.paginator import Page
+from django.test import RequestFactory
 from sites_conformes.core.models import CatalogIndexPage, Category, Tag
 from wagtail.models import Site
 
+from cms.pages import catalog as catalog_module
 from cms.pages.models import ContentPage
 
 pytestmark = pytest.mark.django_db
@@ -113,3 +117,64 @@ def test_changing_a_filter_goes_back_to_the_first_page(client, catalog):
     assert f'action="{catalog.url}#posts-list"' in html
     assert f'href="{catalog.url}#posts-list">Réinitialiser les filtres' in html
     assert "page=" not in form
+
+
+def test_upstream_still_ignores_pagination(catalog):
+    """Témoin : la correction de cms/pages/catalog.py n'a de raison d'être que tant que
+    sites-conformes remplace la page de résultats par toutes les fiches."""
+    request = RequestFactory().get(catalog.url)
+    context = catalog_module._upstream_get_context(catalog, request)
+    assert not isinstance(context["entries"], Page), (
+        "sites-conformes pagine désormais les fiches du catalogue : retirer la correction de la "
+        "pagination de cms/pages/catalog.py (get_context) et ce test."
+    )
+
+
+def test_a_context_without_paginator_is_left_as_is(client, catalog, monkeypatch, caplog):
+    upstream = catalog_module._upstream_get_context
+
+    def without_paginator(self, request, *args, **kwargs):
+        context = upstream(self, request, *args, **kwargs)
+        del context["paginator"]
+        return context
+
+    monkeypatch.setattr(catalog_module, "_upstream_get_context", without_paginator)
+    monkeypatch.setattr(catalog_module, "_warned", set())
+    with caplog.at_level(logging.WARNING, logger="cms.pages.catalog"):
+        for _ in range(2):
+            response = client.get(catalog.url)
+            assert response.status_code == 200
+            assert len(titles(response)) == 5
+    assert [r.message for r in caplog.records if r.name == "cms.pages.catalog"] == [
+        "CatalogIndexPage.get_context sans paginator : fiches laissées telles quelles."
+    ]
+
+
+def test_entries_already_paginated_upstream_are_kept(client, catalog, monkeypatch):
+    upstream, pages = catalog_module._upstream_get_context, []
+
+    def paginated(self, request, *args, **kwargs):
+        context = upstream(self, request, *args, **kwargs)
+        context["entries"] = context["paginator"].get_page(request.GET.get("page"))
+        pages.append(context["entries"])
+        return context
+
+    monkeypatch.setattr(catalog_module, "_upstream_get_context", paginated)
+    response = client.get(catalog.url + "?page=2")
+    assert response.context["entries"] is pages[0]
+    assert titles(response) == ["Fiche 2", "Fiche 3"]
+
+
+def test_tags_are_not_kept_past_the_response(catalog):
+    """Une même instance de page servie deux fois ne propose pas des étiquettes périmées."""
+    response = catalog.make_preview_request()
+    response.render()
+    assert [tag.slug for tag in catalog.get_tags()] == ["chaleur"]
+
+    entry = ContentPage.objects.get(slug="fiche-0")
+    entry.tags.add(Tag.objects.create(name="Pluie", slug="pluie"))
+    entry.save_revision().publish()
+
+    assert [tag.slug for tag in catalog.get_tags()] == ["chaleur", "pluie"]
+    response = catalog.make_preview_request()
+    assert [tag.slug for tag in response.context_data["tags"]] == ["chaleur", "pluie"]
