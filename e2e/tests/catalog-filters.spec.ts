@@ -35,6 +35,16 @@ async function openList(page: Page, id: string) {
   await expect.poll(() => expanded(page, id)).toBe(true)
   await page.waitForTimeout(350)
 }
+// Les noms du jeu de données (préfixés : ils sont uniques dans toute la base, dump compris).
+const n = (name: string) => `E2E ${name}`
+// Id d'une liste d'après son libellé, et id d'une case ou d'un bouton radio d'après le sien :
+// les id sont faits de clés primaires.
+async function listId(page: Page, label: string) {
+  const id = await page.locator('.pfat-filter > p.fr-label').getByText(label, { exact: true }).getAttribute('id')
+  return id!.replace(/-label$/, '')
+}
+const inputId = async (page: Page, label: string) =>
+  (await page.getByLabel(label, { exact: true }).getAttribute('id'))!
 const notReloaded = (page: Page) =>
   page.evaluate(() => (window as unknown as { marker?: boolean }).marker === true)
 
@@ -58,53 +68,50 @@ test.describe('catalogue à sélection multiple', () => {
     await expect(page.getByText('Les résultats se mettent à jour à chaque sélection.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Appliquer les filtres' })).toBeHidden()
 
-    await openList(page, 'catalog-filter-category-e2e-secteurs')
-    await page.getByLabel('BTP', { exact: true }).check({ force: true })
+    const sectors = await listId(page, n('Secteurs'))
+    const size = await listId(page, n('Taille'))
+    await openList(page, sectors)
+    const btp = await inputId(page, n('BTP'))
+    await page.getByLabel(n('BTP'), { exact: true }).check({ force: true })
     await expect(page).toHaveURL(/\?category=e2e-btp$/)
     await expect(count(page)).toHaveText('8 résultats')
     await expect(status(page)).toHaveText('8 résultats')
     expect(await notReloaded(page)).toBe(true)
-    expect(await expanded(page, 'catalog-filter-category-e2e-secteurs')).toBe(true)
-    expect(await focusedId(page)).toBe('catalog-filter-category-e2e-secteurs-e2e-btp')
+    expect(await expanded(page, sectors)).toBe(true)
+    expect(await focusedId(page)).toBe(btp)
     // Les sous-catégories en fin de ligne, les autres listes à leur place.
     const toggles = await page.locator('.pfat-filter__toggle').evaluateAll((all) => all.map((b) => b.id))
-    expect(toggles).toEqual([
-      'catalog-filter-category-e2e-secteurs-toggle',
-      'catalog-filter-category-e2e-taille-toggle',
-      'catalog-filter-tag-0-toggle',
-      'catalog-filter-category-e2e-btp-toggle',
-    ])
-    await expect(page.locator('#catalog-filter-category-e2e-btp-label')).toHaveText('Sous-catégories de BTP')
+    const sub = await listId(page, `Sous-catégories de ${n('BTP')}`)
+    expect(toggles).toEqual([`${sectors}-toggle`, `${size}-toggle`, 'catalog-filter-tag-0-toggle', `${sub}-toggle`])
     // La liste remplacée est toujours une liste du DSFR : elle se ferme et se rouvre.
-    await page.click('#catalog-filter-category-e2e-secteurs-toggle')
-    await expect.poll(() => expanded(page, 'catalog-filter-category-e2e-secteurs')).toBe(false)
-    await openList(page, 'catalog-filter-category-e2e-secteurs')
+    await page.click(`#${sectors}-toggle`)
+    await expect.poll(() => expanded(page, sectors)).toBe(false)
+    await openList(page, sectors)
   })
 
   test('seule la dernière réponse compte, et Précédent / Suivant rejouent les filtres', async ({ page }) => {
     await open(page, MULTIPLE)
     // La première réponse arrive après les suivantes.
     await delayFetches(page, [1500, 1500, 0])
-    await openList(page, 'catalog-filter-category-e2e-secteurs')
+    await openList(page, await listId(page, n('Secteurs')))
+    const industry = await inputId(page, n('Industrie'))
     for (const name of ['Agriculture', 'Logistique', 'Industrie']) {
-      await page.getByLabel(name, { exact: true }).click({ force: true })
+      await page.getByLabel(n(name), { exact: true }).click({ force: true })
     }
     await expect(page).toHaveURL(/category=e2e-agriculture&category=e2e-logistique&category=e2e-industrie$/)
     await page.waitForTimeout(1800) // la réponse périmée est arrivée, et ignorée
-    await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveText([
-      'Agriculture',
-      'Logistique',
-      'Industrie',
-    ])
-    await expect(page.getByLabel('Industrie', { exact: true })).toBeChecked()
-    expect(await focusedId(page)).toBe('catalog-filter-category-e2e-secteurs-e2e-industrie')
+    await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveText(
+      ['Agriculture', 'Logistique', 'Industrie'].map(n),
+    )
+    await expect(page.getByLabel(n('Industrie'), { exact: true })).toBeChecked()
+    expect(await focusedId(page)).toBe(industry)
     const final = await count(page).textContent()
 
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`${MULTIPLE}$`))
-    await expect(page.getByLabel('Industrie', { exact: true })).not.toBeChecked()
+    await expect(page.getByLabel(n('Industrie'), { exact: true })).not.toBeChecked()
     await page.goForward()
-    await expect(page.getByLabel('Industrie', { exact: true })).toBeChecked()
+    await expect(page.getByLabel(n('Industrie'), { exact: true })).toBeChecked()
     await expect(count(page)).toHaveText(final!)
     expect(await notReloaded(page)).toBe(true)
   })
@@ -112,51 +119,56 @@ test.describe('catalogue à sélection multiple', () => {
   test('Échap ferme la liste, qui sort aussitôt de l’ordre de tabulation', async ({ page }) => {
     for (const delay of [50, 150]) {
       await open(page, MULTIPLE)
-      await page.focus('#catalog-filter-category-e2e-secteurs-toggle')
+      const sectors = await listId(page, n('Secteurs'))
+      const size = await listId(page, n('Taille'))
+      const btp = await inputId(page, n('BTP'))
+      await page.focus(`#${sectors}-toggle`)
       await page.keyboard.press('Enter')
-      await expect.poll(() => expanded(page, 'catalog-filter-category-e2e-secteurs')).toBe(true)
+      await expect.poll(() => expanded(page, sectors)).toBe(true)
       await page.keyboard.press('Tab')
-      expect(await focusedId(page)).toBe('catalog-filter-category-e2e-secteurs-e2e-btp')
+      expect(await focusedId(page)).toBe(btp)
       await page.keyboard.press('Escape')
-      expect(await focusedId(page)).toBe('catalog-filter-category-e2e-secteurs-toggle')
+      expect(await focusedId(page)).toBe(`${sectors}-toggle`)
       await page.waitForTimeout(delay)
       await page.keyboard.press('Tab')
-      expect(await focusedId(page), `Tab ${delay} ms après Échap`).toBe('catalog-filter-category-e2e-taille-toggle')
+      expect(await focusedId(page), `Tab ${delay} ms après Échap`).toBe(`${size}-toggle`)
     }
   })
 
   test('une réponse lente ne rouvre pas la liste et ne reprend pas le focus', async ({ page }) => {
     await open(page, MULTIPLE)
     await delayFetches(page, [1000])
-    await openList(page, 'catalog-filter-category-e2e-secteurs')
-    await page.getByLabel('Agriculture', { exact: true }).check({ force: true })
+    const sectors = await listId(page, n('Secteurs'))
+    const size = await listId(page, n('Taille'))
+    await openList(page, sectors)
+    await page.getByLabel(n('Agriculture'), { exact: true }).check({ force: true })
     await page.keyboard.press('Escape')
     await page.keyboard.press('Tab') // vers la liste suivante
     await expect(page).toHaveURL(/category=e2e-agriculture$/)
     await page.waitForTimeout(300)
-    expect(await expanded(page, 'catalog-filter-category-e2e-secteurs')).toBe(false)
-    expect(await focusedId(page)).toBe('catalog-filter-category-e2e-taille-toggle')
+    expect(await expanded(page, sectors)).toBe(false)
+    expect(await focusedId(page)).toBe(`${size}-toggle`)
 
     // Focus hors des blocs remplacés : il y reste.
-    await openList(page, 'catalog-filter-category-e2e-secteurs')
-    await page.getByLabel('Logistique', { exact: true }).check({ force: true })
+    await openList(page, sectors)
+    await page.getByLabel(n('Logistique'), { exact: true }).check({ force: true })
     await page.keyboard.press('Escape')
     await page.locator('header a').first().focus()
     const outside = await page.evaluate(() => document.activeElement?.outerHTML)
     await expect(page).toHaveURL(/category=e2e-logistique$/)
     await page.waitForTimeout(300)
-    expect(await expanded(page, 'catalog-filter-category-e2e-secteurs')).toBe(false)
+    expect(await expanded(page, sectors)).toBe(false)
     expect(await page.evaluate(() => document.activeElement?.outerHTML)).toBe(outside)
   })
 
   test('retirer les étiquettes déplace le focus sans double annonce', async ({ page }) => {
     await open(page, `${MULTIPLE}?category=e2e-agriculture&tag=e2e-balise`)
     // Le nom de l'étiquette reste du texte.
-    const balise = page.getByRole('button', { name: 'Retirer <b>x</b> "q"' })
-    await expect(balise).toHaveText('<b>x</b> "q"')
+    const balise = page.getByRole('button', { name: `Retirer ${n('<b>x</b> "q"')}` })
+    await expect(balise).toHaveText(n('<b>x</b> "q"'))
     expect(await page.locator('[data-catalog-region] b').count()).toBe(0)
 
-    await page.getByRole('button', { name: 'Retirer Agriculture' }).click()
+    await page.getByRole('button', { name: `Retirer ${n('Agriculture')}` }).click()
     await expect(page).toHaveURL(/\?tag=e2e-balise$/)
     await expect(balise).toBeFocused()
     await expect(status(page)).toHaveText(/^\d+ résultats?$/)
@@ -178,7 +190,7 @@ test.describe('catalogue à sélection multiple', () => {
     )
     const length = await page.evaluate(() => history.length)
     await openList(page, 'catalog-filter-tag-0')
-    await page.getByLabel('Chaleur', { exact: true }).check({ force: true })
+    await page.getByLabel(n('Chaleur'), { exact: true }).check({ force: true })
     await expect(page).toHaveURL(/\?tag=e2e-chaleur$/)
     await page.waitForLoadState()
     expect(await notReloaded(page)).toBe(false)
@@ -187,7 +199,7 @@ test.describe('catalogue à sélection multiple', () => {
     await page.evaluate(() => ((window as unknown as { marker: boolean }).marker = true))
     await openList(page, 'catalog-filter-tag-0')
     await page.unroute(failing)
-    await page.getByLabel('Organisation', { exact: true }).check({ force: true })
+    await page.getByLabel(n('Organisation'), { exact: true }).check({ force: true })
     await expect(page).toHaveURL(/tag=e2e-organisation$/)
     const before = await page.evaluate(() => history.length)
     await page.route(failing, (route) =>
@@ -198,7 +210,7 @@ test.describe('catalogue à sélection multiple', () => {
     await reloaded
     expect(await notReloaded(page)).toBe(false)
     await expect(page).toHaveURL(/\?tag=e2e-chaleur$/)
-    await expect(page.getByLabel('Chaleur', { exact: true })).toBeChecked()
+    await expect(page.getByLabel(n('Chaleur'), { exact: true })).toBeChecked()
     expect(await page.evaluate(() => history.length)).toBe(before)
   })
 
@@ -207,7 +219,7 @@ test.describe('catalogue à sélection multiple', () => {
     await page.route('**/cms/catalog_filters*.js', (route) => route.abort())
     await page.goto(`${MULTIPLE}?category=e2e-agriculture&tag=e2e-chaleur`)
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-fr-js'))
-    await page.getByRole('button', { name: 'Retirer Agriculture' }).click()
+    await page.getByRole('button', { name: `Retirer ${n('Agriculture')}` }).click()
     await expect(page).toHaveURL(new RegExp(`${MULTIPLE}\\?tag=e2e-chaleur#posts-list$`))
 
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL })
@@ -216,9 +228,9 @@ test.describe('catalogue à sélection multiple', () => {
     )
     const noJs = await context.newPage()
     await noJs.goto(`${MULTIPLE}?category=e2e-agriculture&tag=e2e-chaleur`)
-    await noJs.getByRole('button', { name: 'Retirer Chaleur' }).click()
+    await noJs.getByRole('button', { name: `Retirer ${n('Chaleur')}` }).click()
     await expect(noJs).toHaveURL(new RegExp(`${MULTIPLE}\\?category=e2e-agriculture#posts-list$`))
-    await noJs.locator('label[for="catalog-filter-tag-0-e2e-organisation"]').click()
+    await noJs.locator(`label[for="${await inputId(noJs, n('Organisation'))}"]`).click()
     await noJs.getByRole('button', { name: 'Appliquer les filtres' }).click()
     await expect(noJs).toHaveURL(/category=e2e-agriculture&tag=e2e-organisation#posts-list$/)
     await context.close()
@@ -229,18 +241,19 @@ test.describe('catalogue à sélection unique', () => {
   test('une seule liste de catégories, un seul « Tous », les flèches regroupées', async ({ page }) => {
     await open(page, UNIQUE)
     await expect(page.locator('[id^="catalog-filter-category-"][id$="-toggle"]')).toHaveCount(1)
-    await expect(page.locator('#catalog-filter-category-toutes-label')).toHaveText('Catégorie')
-    await openList(page, 'catalog-filter-category-toutes')
-    const panel = page.locator('#catalog-filter-category-toutes')
-    await expect(panel.locator('.pfat-filter__group')).toHaveText(['Secteurs', 'Taille'])
+    await expect(page.locator('#catalog-filter-category-all-label')).toHaveText('Catégorie')
+    await openList(page, 'catalog-filter-category-all')
+    const panel = page.locator('#catalog-filter-category-all')
+    await expect(panel.locator('.pfat-filter__group')).toHaveText([n('Secteurs'), n('Taille')])
     await expect(panel.getByRole('radio', { name: 'Tous' })).toBeChecked()
-    await expect(panel.getByRole('radio', { name: 'TPE' })).toHaveAccessibleDescription('Taille')
+    const tpe = panel.getByRole('radio', { name: n('TPE'), exact: true })
+    await expect(tpe).toHaveAccessibleDescription(n('Taille'))
 
-    await panel.getByRole('radio', { name: 'TPE' }).check({ force: true })
+    await tpe.check({ force: true })
     await expect(page).toHaveURL(/\?category=e2e-tpe$/)
-    expect(await focusedId(page)).toBe('catalog-filter-category-toutes-e2e-tpe')
+    expect(await focusedId(page)).toBe(await tpe.getAttribute('id'))
     // En sélection unique, l'étiquette du choix seul.
-    await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveText(['TPE'])
+    await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveText([n('TPE')])
 
     let fetches = 0
     page.on('request', (request) => {
@@ -251,8 +264,9 @@ test.describe('catalogue à sélection unique', () => {
     await page.waitForTimeout(500)
     expect(fetches).toBe(1)
     const focused = await focusedId(page)
-    await expect(page).toHaveURL(new RegExp(`category=${focused.replace('catalog-filter-category-toutes-', '')}$`))
-    expect(await expanded(page, 'catalog-filter-category-toutes')).toBe(true)
+    const value = await page.locator(`#${focused}`).getAttribute('value')
+    await expect(page).toHaveURL(new RegExp(`category=${value}$`))
+    expect(await expanded(page, 'catalog-filter-category-all')).toBe(true)
 
     await panel.getByRole('radio', { name: 'Tous' }).check({ force: true })
     await expect(page).toHaveURL(new RegExp(`${UNIQUE}$`))

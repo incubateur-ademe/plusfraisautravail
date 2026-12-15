@@ -51,6 +51,12 @@ def catalog():
     return page
 
 
+def pk(slug):
+    """Les id des filtres sont faits de clés primaires : catalog-filter-category-<pk du groupe>,
+    puis -c<pk> pour chaque catégorie."""
+    return Category.objects.get(slug=slug).pk
+
+
 def entry_titles(response):
     return sorted(entry.title for entry in response.context["entries"])
 
@@ -62,9 +68,10 @@ def test_filters_are_dropdowns_above_the_results(client, catalog):
     form = html.index('class="pfat-catalog-filters')
     assert form < html.index('id="posts-list"')
     # Une liste par groupe de catégories, une pour les étiquettes, en cases à cocher.
-    assert 'aria-controls="catalog-filter-category-secteurs"' in html
+    group = f"catalog-filter-category-{pk('secteurs')}"
+    assert f'aria-controls="{group}"' in html
     assert 'aria-controls="catalog-filter-tag-0"' in html
-    btp = r'type="checkbox"\s+id="catalog-filter-category-secteurs-btp"\s+'
+    btp = rf'type="checkbox"\s+id="{group}-c{pk("btp")}"\s+'
     btp += r'name="category"\s+value="btp"'
     assert re.search(btp, html)
     assert re.search(r'name="tag"\s+value="chaleur"', html)
@@ -214,21 +221,22 @@ def test_single_selection_uses_radio_buttons(client, catalog):
     response = client.get(catalog.url + "?category=btp")
     assert entry_titles(response) == ["Chantier", "Charpente"]
     html = response.content.decode()
-    btp = r'type="radio"\s+id="catalog-filter-category-toutes-btp"\s+name="category"\s+value="btp"'
+    btp = rf'type="radio"\s+id="catalog-filter-category-all-c{pk("btp")}"\s+'
+    btp += r'name="category"\s+value="btp"'
     btp += r"\s+checked"
     assert re.search(btp, html)
     # Un seul groupe : la liste porte son nom, sans sous-titre.
-    assert '<p class="fr-label" id="catalog-filter-category-toutes-label">Secteurs</p>' in html
+    assert '<p class="fr-label" id="catalog-filter-category-all-label">Secteurs</p>' in html
     assert "pfat-filter__group" not in html
     # Toute l'arborescence dans une seule liste, les sous-catégories en retrait.
     assert re.search(
         r'pfat-filter__depth-1">\s*<div class="fr-radio-group fr-radio-group--sm">\s*'
-        r'<input type="radio"\s+id="catalog-filter-category-toutes-gros-oeuvre"',
+        rf'<input type="radio"\s+id="catalog-filter-category-all-c{pk("gros-oeuvre")}"',
         html,
     )
     # « Tous » en tête de chaque liste, coché quand rien n'est choisi.
     assert re.search(
-        r'id="catalog-filter-category-toutes-tous"\s+name="category"\s+value=""\s*>', html
+        r'id="catalog-filter-category-all-tous"\s+name="category"\s+value=""\s*>', html
     )
     assert re.search(r'id="catalog-filter-tag-0-tous"\s+name="tag"\s+value=""\s+checked', html)
     assert "1 sélectionné" in html
@@ -238,7 +246,7 @@ def test_single_selection_all_is_checked_without_filter(client, catalog):
     single(catalog)
     html = client.get(catalog.url).content.decode()
     assert re.search(
-        r'id="catalog-filter-category-toutes-tous"\s+name="category"\s+value=""\s+checked', html
+        r'id="catalog-filter-category-all-tous"\s+name="category"\s+value=""\s+checked', html
     )
     assert not re.search(r'name="category"\s+value="[^"]+"[^>]*\s+checked', html)
 
@@ -254,20 +262,20 @@ def test_single_selection_with_several_groups_is_one_radio_group(client, catalog
     entry.save_revision().publish()
 
     html = client.get(catalog.url + "?category=tpe").content.decode()
-    category_form = html[html.index('id="catalog-filter-category-toutes"') :]
+    category_form = html[html.index('id="catalog-filter-category-all"') :]
     category_form = category_form[: category_form.index("</fieldset>")]
     assert html.count('aria-controls="catalog-filter-category-') == 1
-    assert '<p class="fr-label" id="catalog-filter-category-toutes-label">Catégorie</p>' in html
+    assert '<p class="fr-label" id="catalog-filter-category-all-label">Catégorie</p>' in html
     assert category_form.count("<fieldset") == 1
     assert category_form.count('value=""') == 1
     groups = re.findall(r'class="[^"]*pfat-filter__group" id="([^"]+)">([^<]+)</p>', category_form)
     assert groups == [
-        ("catalog-filter-category-group-secteurs", "Secteurs"),
-        ("catalog-filter-category-group-taille", "Taille"),
+        (f"catalog-filter-group-{pk('secteurs')}", "Secteurs"),
+        (f"catalog-filter-group-{size.pk}", "Taille"),
     ]
     assert re.search(
-        r'id="catalog-filter-category-toutes-tpe"\s+name="category"\s+value="tpe"\s+'
-        r'aria-describedby="catalog-filter-category-group-taille"\s+checked',
+        rf'id="catalog-filter-category-all-c{tpe.pk}"\s+name="category"\s+value="tpe"\s+'
+        rf'aria-describedby="catalog-filter-group-{size.pk}"\s+checked',
         category_form,
     )
     # « Tous » n'est coché que sans choix : un seul bouton coché dans le groupe.
@@ -289,15 +297,11 @@ def test_subcategories_get_their_own_dropdown_at_the_end(client, catalog):
     leur place et leurs id."""
     before = client.get(catalog.url).content.decode()
     html = client.get(catalog.url + "?category=btp").content.decode()
+    sub = f"catalog-filter-category-{pk('btp')}"
     toggles = re.findall(r'aria-controls="(catalog-filter-[^"]+)"', html)
-    assert toggles == re.findall(r'aria-controls="(catalog-filter-[^"]+)"', before) + [
-        "catalog-filter-category-btp"
-    ]
-    assert (
-        '<p class="fr-label" id="catalog-filter-category-btp-label">Sous-catégories de BTP</p>'
-        in html
-    )
-    assert re.search(r'id="catalog-filter-category-btp-gros-oeuvre"\s+name="category"', html)
+    assert toggles == re.findall(r'aria-controls="(catalog-filter-[^"]+)"', before) + [sub]
+    assert f'<p class="fr-label" id="{sub}-label">Sous-catégories de BTP</p>' in html
+    assert re.search(rf'id="{sub}-c{pk("gros-oeuvre")}"\s+name="category"', html)
 
 
 def test_names_are_escaped(client, catalog):
@@ -309,11 +313,66 @@ def test_names_are_escaped(client, catalog):
     Tag.objects.filter(slug="chaleur").update(name="Chaleur " + name)
     html = client.get(catalog.url + "?category=btp&tag=chaleur").content.decode()
     assert "<b>x</b>" not in html
-    assert f'id="catalog-filter-category-secteurs-label">Secteurs {escaped}</p>' in html
-    assert f'id="catalog-filter-category-btp-label">Sous-catégories de BTP {escaped}</p>' in html
+    sectors, btp = pk("secteurs"), pk("btp")
+    assert f'id="catalog-filter-category-{sectors}-label">Secteurs {escaped}</p>' in html
+    assert f'id="catalog-filter-category-{btp}-label">Sous-catégories de BTP {escaped}</p>' in html
     assert f'aria-label="Retirer BTP {escaped}">BTP {escaped}</button>' in html
     assert f'aria-label="Retirer Chaleur {escaped}">Chaleur {escaped}</button>' in html
     assert f">BTP {escaped}</label>" in html
+
+
+def test_names_are_escaped_in_single_selection(client, catalog):
+    """Pareil en sélection unique : libellés des boutons radio et sous-titres des groupes."""
+    single(catalog)
+    name = '<b>x</b> "q"'
+    escaped = "&lt;b&gt;x&lt;/b&gt; &quot;q&quot;"
+    Category.objects.filter(slug="secteurs").update(name="Secteurs " + name)
+    Category.objects.filter(slug="btp").update(name="BTP " + name)
+    size = Category.objects.create(name="Taille " + name, slug="taille", locale=catalog.locale)
+    tpe = Category.objects.create(name="TPE", slug="tpe", parent=size, locale=catalog.locale)
+    entry = catalog.add_child(instance=ContentPage(title="Atelier", slug="atelier"))
+    entry.categories.add(tpe)
+    entry.save_revision().publish()
+    html = client.get(catalog.url + "?category=btp").content.decode()
+    assert "<b>x</b>" not in html
+    assert f'id="catalog-filter-group-{pk("secteurs")}">Secteurs {escaped}</p>' in html
+    assert f'id="catalog-filter-group-{size.pk}">Taille {escaped}</p>' in html
+    assert f'for="catalog-filter-category-all-c{pk("btp")}">BTP {escaped}</label>' in html
+    assert f'aria-label="Retirer BTP {escaped}">BTP {escaped}</button>' in html
+
+
+def test_ids_do_not_depend_on_slugs(client, catalog):
+    """Des slugs qui ressemblent aux suffixes des id (tous, label, toggle) ou qui en recomposent
+    un autre (groupe « taille » + « pme » contre groupe « taille-pme ») ne créent pas de doublon."""
+    locale = catalog.locale
+    size = Category.objects.create(name="Taille", slug="taille", locale=locale)
+    size_pme = Category.objects.create(name="Taille PME", slug="taille-pme", locale=locale)
+    children = [
+        Category.objects.create(name=name, slug=slug, parent=parent, locale=locale)
+        for name, slug, parent in [
+            ("PME", "pme", size),
+            ("Tous", "tous", size),
+            ("Libellé", "label", size),
+            ("Bouton", "toggle", size),
+            ("Une", "une", size_pme),
+        ]
+    ]
+    for i, category in enumerate(children):
+        entry = catalog.add_child(instance=ContentPage(title=f"E{i}", slug=f"e{i}"))
+        entry.categories.add(category)
+        entry.save_revision().publish()
+    for mode in (CatalogIndexPage.MULTIPLE_FILTERS, CatalogIndexPage.SINGLE_FILTER):
+        catalog.filter_selection = mode
+        catalog.save()
+        html = client.get(catalog.url + "?category=taille&category=pme").content.decode()
+        ids = re.findall(r'\sid="([^"]+)"', html)
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        assert duplicates == [], mode
+        # Chaque case a son libellé, et chaque bouton de liste sa liste.
+        for input_id in re.findall(r'<input type="(?:checkbox|radio)"\s+id="([^"]+)"', html):
+            assert html.count(f'for="{input_id}"') == 1
+        for panel in re.findall(r'aria-controls="([^"]+)"', html):
+            assert html.count(f'id="{panel}"') == 1
 
 
 def test_empty_filter_values_are_dropped_by_a_redirect(client, catalog):

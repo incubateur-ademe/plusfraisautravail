@@ -25,8 +25,10 @@ def selected_count(tags, selected_slugs) -> int:
 
 @dataclass
 class Dropdown:
-    """Une liste de catégories : key fait ses id (catalog-filter-category-<key>), stables quand une
-    autre liste apparaît ou disparaît."""
+    """Une liste de catégories. key fait ses id (catalog-filter-category-<key>) : la clé primaire de
+    sa catégorie parente, « 0 » pour les catégories sans groupe. Des clés primaires plutôt que des
+    slugs : les id restent stables quand une autre liste apparaît, et sans ambiguïté avec les
+    suffixes (-label, -toggle, -tous, -c<pk>, -t<pk>) quel que soit le slug."""
 
     key: str
     label: str
@@ -43,10 +45,10 @@ def multiple_choice_dropdowns(category_filters) -> tuple[list[Dropdown], list[Dr
         if parent is None:
             groups.append(Dropdown("0", _("Filter by category"), chips))
         elif parent.pk in category_filters.head_ids:
-            groups.append(Dropdown(parent.slug, parent.name, chips))
+            groups.append(Dropdown(str(parent.pk), parent.name, chips))
         else:
             label = f"Sous-catégories de {parent.name}"
-            subcategories.append(Dropdown(parent.slug, label, chips))
+            subcategories.append(Dropdown(str(parent.pk), label, chips))
     return groups, subcategories
 
 
@@ -84,7 +86,7 @@ def single_choice_dropdown(category_filters) -> SingleChoice:
     groups = []
     for head, categories in sections:
         name = (head.name if head else "Autres catégories") if several else ""
-        group = f"catalog-filter-category-group-{head.slug if head else '0'}" if several else ""
+        group = f"catalog-filter-group-{head.pk if head else 0}" if several else ""
         groups.append((group, name, list(walk(categories, 0, group))))
     if several:
         label = "Catégorie"

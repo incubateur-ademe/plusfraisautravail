@@ -31,7 +31,7 @@
     {% if page.filter_by_category and category_filters.has_filters %}
       {% if page.filter_selection == page.SINGLE_FILTER %}
         {% with single=category_filters|single_choice_dropdown %}
-          {% include "cms/catalog_filter_dropdown.html" with name="category" key="toutes" group_label=single.label count=single.count all_checked=single.count|yesno:",True" %}
+          {% include "cms/catalog_filter_dropdown.html" with name="category" key="all" group_label=single.label count=single.count all_checked=single.count|yesno:",True" %}
         {% endwith %}
       {% else %}
         {% with dropdowns=category_filters|multiple_choice_dropdowns %}
@@ -68,7 +68,8 @@
 
 {# Le DSFR retire une étiquette supprimable du DOM au clic, avant que son formulaire parte : #}
 {# sans ce garde-fou (dans la page, indépendant de cms/catalog_filters.js), rien ne se passerait #}
-{# si le script des filtres manque. #}
+{# si le script des filtres manque. Script en ligne : si une CSP est ajoutée, il lui faudra #}
+{# 'unsafe-inline' ou un nonce (ou ce garde-fou dans un fichier chargé avant le DSFR). #}
 <script>
   document.addEventListener("click", function (event) {
     if (event.target.closest && event.target.closest(".pfat-catalog-active__form .fr-tag--dismiss")) event.stopPropagation();

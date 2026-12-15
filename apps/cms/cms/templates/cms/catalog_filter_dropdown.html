@@ -1,7 +1,8 @@
 {% comment %}
   Une liste déroulante de cms/catalog_filters.html. Reçoit name ("category" ou "tag"), key (les id :
-  catalog-filter-<name>-<key>, stables d'une page à l'autre pour que le script redonne le focus au
-  même champ), group_label, count et, selon le cas :
+  catalog-filter-<name>-<key>, puis -label, -toggle, -tous, -c<pk> pour une catégorie, -t<pk> pour
+  une étiquette ; faits de clés primaires, sans ambiguïté quel que soit le slug, et stables d'une
+  page à l'autre pour que le script redonne le focus au même champ), group_label, count et, selon le cas :
   - chips (FilterChip) : catégories en sélection multiple, cases à cocher ;
   - single (SingleChoice) : catégories en sélection unique, un seul groupe de boutons radio, les
     groupes en sous-titres (aria-describedby sur chaque bouton), les sous-catégories en retrait ;
@@ -47,12 +48,12 @@
               <div class="fr-fieldset__element pfat-filter__depth-{{ choice.depth|stringformat:'d' }}">
                 <div class="fr-radio-group fr-radio-group--sm">
                   <input type="radio"
-                         id="catalog-filter-{{ name }}-{{ key }}-{{ choice.category.slug }}"
+                         id="catalog-filter-{{ name }}-{{ key }}-c{{ choice.category.pk }}"
                          name="category"
                          value="{{ choice.category.slug }}"
                          {% if group_id %}aria-describedby="{{ group_id }}"{% endif %}
                          {% if choice.checked %}checked{% endif %}>
-                  <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-{{ choice.category.slug }}">{{ choice.category.name }}</label>
+                  <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-c{{ choice.category.pk }}">{{ choice.category.name }}</label>
                 </div>
               </div>
             {% endfor %}
@@ -63,12 +64,12 @@
               <div class="fr-checkbox-group fr-checkbox-group--sm">
                 {# Avec JS, décocher une catégorie décoche aussi ses sous-catégories (data-path). #}
                 <input type="checkbox"
-                       id="catalog-filter-{{ name }}-{{ key }}-{{ chip.category.slug }}"
+                       id="catalog-filter-{{ name }}-{{ key }}-c{{ chip.category.pk }}"
                        name="category"
                        value="{{ chip.category.slug }}"
                        data-path="{{ chip.path }}"
                        {% if chip.checked %}checked{% endif %}>
-                <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-{{ chip.category.slug }}">{{ chip.category.name }}</label>
+                <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-c{{ chip.category.pk }}">{{ chip.category.name }}</label>
               </div>
             </div>
           {% endfor %}
@@ -77,11 +78,11 @@
             <div class="fr-fieldset__element">
               <div class="{% if page.filter_selection == page.SINGLE_FILTER %}fr-radio-group fr-radio-group--sm{% else %}fr-checkbox-group fr-checkbox-group--sm{% endif %}">
                 <input type="{% if page.filter_selection == page.SINGLE_FILTER %}radio{% else %}checkbox{% endif %}"
-                       id="catalog-filter-{{ name }}-{{ key }}-{{ tag.slug }}"
+                       id="catalog-filter-{{ name }}-{{ key }}-t{{ tag.pk }}"
                        name="tag"
                        value="{{ tag.slug }}"
                        {% if tag.slug in selected_tag_slugs %}checked{% endif %}>
-                <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-{{ tag.slug }}">{{ tag.name }}</label>
+                <label class="fr-label" for="catalog-filter-{{ name }}-{{ key }}-t{{ tag.pk }}">{{ tag.name }}</label>
               </div>
             </div>
           {% endfor %}
