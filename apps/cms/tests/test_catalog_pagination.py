@@ -11,6 +11,7 @@ import pytest
 from django.core.paginator import Page
 from django.test import RequestFactory
 from sites_conformes.core.models import CatalogIndexPage, Category, Tag
+from wagtail import hooks
 from wagtail.models import Site
 
 from cms.pages import catalog as catalog_module
@@ -178,3 +179,20 @@ def test_tags_are_not_kept_past_the_response(catalog):
     assert [tag.slug for tag in catalog.get_tags()] == ["chaleur", "pluie"]
     response = catalog.make_preview_request()
     assert [tag.slug for tag in response.context_data["tags"]] == ["chaleur", "pluie"]
+
+
+def test_tags_are_forgotten_after_a_served_response(client, catalog):
+    """Par le chemin normal (vue de Wagtail puis page.serve) : les étiquettes gardées pour le rendu
+    sont oubliées une fois la réponse rendue."""
+    served = []
+
+    def keep_page(page, request, serve_args, serve_kwargs):
+        served.append(page)
+
+    with hooks.register_temporarily("before_serve_page", keep_page):
+        response = client.get(catalog.url)
+    assert response.status_code == 200
+    assert "Chaleur" in response.content.decode()  # étiquettes bien lues au rendu
+    [page] = served
+    assert isinstance(page, CatalogIndexPage)
+    assert "_request_tags" not in page.__dict__
