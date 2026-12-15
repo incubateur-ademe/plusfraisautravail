@@ -83,13 +83,14 @@ class Question(PreviewableMixin, index.Indexed, ClusterableModel):
     panels = [
         FieldPanel("question"),
         FieldPanel("answer"),
-        FieldPanel("authors", widget=forms.CheckboxSelectMultiple),
-        FieldPanel("show_authors"),
         MultiFieldPanel(
             [FieldPanel("link_page"), FieldPanel("link_url"), FieldPanel("link_text")],
             heading="En savoir plus",
         ),
+        # Theme above the authors: at the bottom of the form, editors forgot it.
         MultiFieldPanel([FieldPanel("theme"), FieldPanel("date")], heading="Organisation"),
+        FieldPanel("authors", widget=forms.CheckboxSelectMultiple),
+        FieldPanel("show_authors"),
     ]
 
     search_fields = [
@@ -118,15 +119,27 @@ class Question(PreviewableMixin, index.Indexed, ClusterableModel):
             for p in self.authors.all()
         )
 
+    def links_to(self, page):
+        """Whether « En savoir plus » points at ``page`` (the internal link, or an
+        external link set to the page's own URL)."""
+        if page is None or not self.link:
+            return False
+        return self.link_page_id == page.pk or self.link in (page.url, page.full_url)
+
     @property
     def accordion(self):
-        """Dict for django-dsfr's {% dsfr_accordion %} tag."""
+        return self.accordion_for()
+
+    def accordion_for(self, page=None):
+        """Dict for django-dsfr's {% dsfr_accordion %} tag. On ``page``, a link
+        back to that same page is left out: the reader is already there."""
         # id is per question, so the same question listed twice on
         # one page would share an id - pass a prefix if that ever happens.
+        context = {"question": self, "show_link": bool(self.link) and not self.links_to(page)}
         return {
             "id": f"faq-{self.pk or 'preview'}",
             "title": self.question,
-            "content": render_to_string("sites_conformes_faq/question.html", {"question": self}),
+            "content": render_to_string("sites_conformes_faq/question.html", context),
         }
 
     def get_preview_template(self, request, mode_name):
