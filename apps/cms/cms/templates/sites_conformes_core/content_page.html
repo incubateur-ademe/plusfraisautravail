@@ -1,10 +1,19 @@
 {% extends "sites_conformes_core/base.html" %}
 {% comment %}
   Copy of sites_conformes_core/content_page.html (sites-conformes c1d2446e) with the
-  update date added (ContentPage.update_date). Re-diff against upstream on each repin.
+  update date added (ContentPage.update_date) and the optional in-page side menu
+  (ContentPage.show_sidemenu). Re-diff against upstream on each repin.
 {% endcomment %}
 
-{% load static dsfr_tags wagtailcore_tags wagtailimages_tags wagtail_dsfr_tags i18n %}
+{% load static dsfr_tags wagtailcore_tags wagtailimages_tags wagtail_dsfr_tags i18n page_sidemenu %}
+
+{% block extra_css %}
+  {{ block.super }}
+  {% if page.show_sidemenu %}
+    {# The blocks' own fr-container would add its padding to the column gutter. #}
+    <style>.pfat-sidemenu-layout .fr-col-md-8 .fr-container { padding-left: 0; padding-right: 0; }</style>
+  {% endif %}
+{% endblock extra_css %}
 
 {% block title %}
   <title>{{ page.seo_title|default:page.title }} — {{ settings.sites_conformes_core.CmsDsfrConfig.site_title }}</title>
@@ -53,7 +62,42 @@
 
   {% include "sites_conformes_core/blocks/messages.html" %}
 
-  {% include "sites_conformes_core/blocks/blocks_stream.html" with stream=page.body %}
+  {# Override: optional in-page side menu listing the body's H2s (ContentPage.show_sidemenu). #}
+  {% if page.show_sidemenu %}
+    {% h2_sidemenu page.body as sidemenu %}
+  {% endif %}
+  {% if sidemenu.items %}
+    {# Same layout as upstream's fullwidthbackgroundwithsidemenu block: the blocks keep their #}
+    {# own fr-container, nested in the main column. #}
+    <div class="fr-container pfat-sidemenu-layout">
+      <div class="fr-grid-row fr-grid-row--gutters">
+        <div class="fr-col-12 fr-col-md-4">
+          <nav class="fr-sidemenu fr-sidemenu--sticky" aria-labelledby="pfat-sidemenu-title">
+            <div class="fr-sidemenu__inner">
+              <button class="fr-sidemenu__btn"
+                      type="button"
+                      hidden
+                      aria-controls="pfat-sidemenu-wrapper"
+                      aria-expanded="false">Dans cette page</button>
+              <div class="fr-collapse" id="pfat-sidemenu-wrapper">
+                <div class="fr-sidemenu__title" id="pfat-sidemenu-title">Dans cette page</div>
+                <ul class="fr-sidemenu__list">
+                  {% for item in sidemenu.items %}
+                    <li class="fr-sidemenu__item">
+                      <a class="fr-sidemenu__link" href="#{{ item.id }}" target="_self">{{ item.text }}</a>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </div>
+          </nav>
+        </div>
+        <div class="fr-col-12 fr-col-md-8">{{ sidemenu.body }}</div>
+      </div>
+    </div>
+  {% else %}
+    {% include "sites_conformes_core/blocks/blocks_stream.html" with stream=page.body %}
+  {% endif %}
 
   {# Override: the editor's update date, else the last publication, at the end of the content. #}
   {% if page.show_update_date and page.update_date %}
