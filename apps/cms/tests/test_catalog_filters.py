@@ -1,7 +1,7 @@
 """Filtres des pages catalogue : une ligne de listes déroulantes au-dessus des résultats, trois
 cartes par ligne, les filtres actifs retirables, et le format des URL inchangé
 (?category=a&category=b&tag=c#posts-list). La mise à jour sur place (cms/catalog_filters.js) est
-vérifiée dans un navigateur ; ici, ce que la page sert avec et sans JS."""
+couverte par e2e/tests/catalog-filters.spec.ts ; ici, ce que la page sert avec et sans JS."""
 
 import re
 
@@ -62,9 +62,10 @@ def test_filters_are_dropdowns_above_the_results(client, catalog):
     form = html.index('class="pfat-catalog-filters')
     assert form < html.index('id="posts-list"')
     # Une liste par groupe de catégories, une pour les étiquettes, en cases à cocher.
-    assert 'aria-controls="catalog-filter-category-1"' in html
+    assert 'aria-controls="catalog-filter-category-secteurs"' in html
     assert 'aria-controls="catalog-filter-tag-0"' in html
-    btp = r'type="checkbox"\s+id="catalog-filter-category-1-btp"\s+name="category"\s+value="btp"'
+    btp = r'type="checkbox"\s+id="catalog-filter-category-secteurs-btp"\s+'
+    btp += r'name="category"\s+value="btp"'
     assert re.search(btp, html)
     assert re.search(r'name="tag"\s+value="chaleur"', html)
     # Le formulaire s'envoie sans JS, vers l'ancre des résultats.
@@ -126,10 +127,17 @@ def test_several_categories_and_a_tag_keep_the_url_format(client, catalog):
 
 
 def active_tags(html):
-    """(libellé accessible, URL) des filtres actifs."""
-    return re.findall(
-        r'<a class="fr-tag fr-tag--dismiss"\s+href="([^"]*)"\s+aria-label="([^"]*)">', html
-    )
+    """(requête envoyée par l'étiquette, libellé accessible) des filtres actifs."""
+    tags = []
+    for form in re.findall(
+        r'<form method="get"[^>]*pfat-catalog-active__form">(.*?)</form>', html, re.S
+    ):
+        fields = re.findall(r'<input type="hidden" name="([^"]*)" value="([^"]*)">', form)
+        button = re.search(
+            r'<button type="submit" class="fr-tag fr-tag--dismiss" aria-label="([^"]*)">', form
+        )
+        tags.append(("&".join(f"{k}={v}" for k, v in fields), button.group(1)))
+    return tags
 
 
 def test_active_filters_are_dismissible_tags_with_their_removal_url(client, catalog):
@@ -137,12 +145,16 @@ def test_active_filters_are_dismissible_tags_with_their_removal_url(client, cata
     html = client.get(
         url + "?category=secteurs&category=btp&category=gros-oeuvre&tag=chaleur"
     ).content.decode()
+    # Des <button> du DSFR, chacun dans un formulaire vers les résultats, qui marche sans JS.
+    assert (
+        f'<form method="get" action="{url}#posts-list" class="pfat-catalog-active__form">' in html
+    )
     # Le groupe « Secteurs », coché seulement par ses catégories, n'a pas d'étiquette.
     assert active_tags(html) == [
         # Retirer une catégorie retire aussi ses sous-catégories.
-        (f"{url}?tag=chaleur#posts-list", "Retirer BTP"),
-        (f"{url}?category=btp&amp;tag=chaleur#posts-list", "Retirer Gros œuvre"),
-        (f"{url}?category=btp&amp;category=gros-oeuvre#posts-list", "Retirer Chaleur"),
+        ("tag=chaleur", "Retirer BTP"),
+        ("category=btp&tag=chaleur", "Retirer Gros œuvre"),
+        ("category=btp&category=gros-oeuvre", "Retirer Chaleur"),
     ]
     reset = re.search(r'<a class="fr-btn fr-btn--tertiary[^"]*"\s+href="([^"]*)">', html)
     assert reset.group(1) == f"{url}#posts-list"
@@ -151,7 +163,7 @@ def test_active_filters_are_dismissible_tags_with_their_removal_url(client, cata
 
 def test_a_group_linked_on_its_own_gets_a_tag(client, catalog):
     html = client.get(catalog.url + "?category=secteurs").content.decode()
-    assert active_tags(html) == [(f"{catalog.url}#posts-list", "Retirer Secteurs")]
+    assert active_tags(html) == [("", "Retirer Secteurs")]
 
 
 def test_no_active_filter_no_tags(client, catalog):
@@ -187,46 +199,126 @@ def test_changing_a_filter_goes_back_to_the_first_page(client, catalog):
     html = client.get(catalog.url + "?category=btp&page=2").content.decode()
     form = html[html.index('class="pfat-catalog-filters') : html.index("</form>")]
     assert 'name="page"' not in form
-    for removal_url, _label in active_tags(html):
-        assert "page=" not in removal_url
+    for query, _label in active_tags(html):
+        assert "page" not in query
+
+
+def single(catalog):
+    catalog.filter_selection = CatalogIndexPage.SINGLE_FILTER
+    catalog.save()
+    return catalog
 
 
 def test_single_selection_uses_radio_buttons(client, catalog):
-    catalog.filter_selection = CatalogIndexPage.SINGLE_FILTER
-    catalog.save()
+    single(catalog)
     response = client.get(catalog.url + "?category=btp")
     assert entry_titles(response) == ["Chantier", "Charpente"]
     html = response.content.decode()
-    btp = r'type="radio"\s+id="catalog-filter-category-1-btp"\s+name="category"\s+value="btp"'
+    btp = r'type="radio"\s+id="catalog-filter-category-toutes-btp"\s+name="category"\s+value="btp"'
     btp += r"\s+checked"
     assert re.search(btp, html)
+    # Un seul groupe : la liste porte son nom, sans sous-titre.
+    assert '<p class="fr-label" id="catalog-filter-category-toutes-label">Secteurs</p>' in html
+    assert "pfat-filter__group" not in html
     # Toute l'arborescence dans une seule liste, les sous-catégories en retrait.
     assert re.search(
         r'pfat-filter__depth-1">\s*<div class="fr-radio-group fr-radio-group--sm">\s*'
-        r'<input type="radio"\s+id="catalog-filter-category-1-gros-oeuvre"',
+        r'<input type="radio"\s+id="catalog-filter-category-toutes-gros-oeuvre"',
         html,
     )
-    assert "catalog-filter-category-2" not in html
     # « Tous » en tête de chaque liste, coché quand rien n'est choisi.
-    assert re.search(r'id="catalog-filter-category-1-tous"\s+name="category"\s+value=""\s*>', html)
+    assert re.search(
+        r'id="catalog-filter-category-toutes-tous"\s+name="category"\s+value=""\s*>', html
+    )
     assert re.search(r'id="catalog-filter-tag-0-tous"\s+name="tag"\s+value=""\s+checked', html)
     assert "1 sélectionné" in html
 
 
 def test_single_selection_all_is_checked_without_filter(client, catalog):
-    catalog.filter_selection = CatalogIndexPage.SINGLE_FILTER
-    catalog.save()
+    single(catalog)
     html = client.get(catalog.url).content.decode()
     assert re.search(
-        r'id="catalog-filter-category-1-tous"\s+name="category"\s+value=""\s+checked', html
+        r'id="catalog-filter-category-toutes-tous"\s+name="category"\s+value=""\s+checked', html
     )
-    assert not re.search(r'name="category"\s+value="[^"]+"\s+checked', html)
+    assert not re.search(r'name="category"\s+value="[^"]+"[^>]*\s+checked', html)
+
+
+def test_single_selection_with_several_groups_is_one_radio_group(client, catalog):
+    """Plusieurs groupes : une seule liste « Catégorie », un seul « Tous », les groupes en
+    sous-titres décrivant leurs boutons (un fieldset par groupe couperait le groupe radio)."""
+    single(catalog)
+    size = Category.objects.create(name="Taille", slug="taille", locale=catalog.locale)
+    tpe = Category.objects.create(name="TPE", slug="tpe", parent=size, locale=catalog.locale)
+    entry = catalog.add_child(instance=ContentPage(title="Atelier", slug="atelier"))
+    entry.categories.add(tpe)
+    entry.save_revision().publish()
+
+    html = client.get(catalog.url + "?category=tpe").content.decode()
+    category_form = html[html.index('id="catalog-filter-category-toutes"') :]
+    category_form = category_form[: category_form.index("</fieldset>")]
+    assert html.count('aria-controls="catalog-filter-category-') == 1
+    assert '<p class="fr-label" id="catalog-filter-category-toutes-label">Catégorie</p>' in html
+    assert category_form.count("<fieldset") == 1
+    assert category_form.count('value=""') == 1
+    groups = re.findall(r'class="[^"]*pfat-filter__group" id="([^"]+)">([^<]+)</p>', category_form)
+    assert groups == [
+        ("catalog-filter-category-group-secteurs", "Secteurs"),
+        ("catalog-filter-category-group-taille", "Taille"),
+    ]
+    assert re.search(
+        r'id="catalog-filter-category-toutes-tpe"\s+name="category"\s+value="tpe"\s+'
+        r'aria-describedby="catalog-filter-category-group-taille"\s+checked',
+        category_form,
+    )
+    # « Tous » n'est coché que sans choix : un seul bouton coché dans le groupe.
+    assert len(re.findall(r'name="category"[^>]*\schecked', category_form)) == 1
+
+
+def test_single_selection_tags_only_the_chosen_category(client, catalog):
+    """En sélection unique, l'étiquette du choix seulement, pas celles de ses parents."""
+    single(catalog)
+    html = client.get(catalog.url + "?category=gros-oeuvre&tag=chaleur").content.decode()
+    assert active_tags(html) == [
+        ("tag=chaleur", "Retirer Gros œuvre"),
+        ("category=gros-oeuvre", "Retirer Chaleur"),
+    ]
+
+
+def test_subcategories_get_their_own_dropdown_at_the_end(client, catalog):
+    """Cocher BTP ajoute « Sous-catégories de BTP » en fin de ligne ; les autres listes gardent
+    leur place et leurs id."""
+    before = client.get(catalog.url).content.decode()
+    html = client.get(catalog.url + "?category=btp").content.decode()
+    toggles = re.findall(r'aria-controls="(catalog-filter-[^"]+)"', html)
+    assert toggles == re.findall(r'aria-controls="(catalog-filter-[^"]+)"', before) + [
+        "catalog-filter-category-btp"
+    ]
+    assert (
+        '<p class="fr-label" id="catalog-filter-category-btp-label">Sous-catégories de BTP</p>'
+        in html
+    )
+    assert re.search(r'id="catalog-filter-category-btp-gros-oeuvre"\s+name="category"', html)
+
+
+def test_names_are_escaped(client, catalog):
+    """Les noms saisis dans l'admin, puis réinjectés par le script, restent du texte."""
+    name = '<b>x</b> "q"'
+    escaped = "&lt;b&gt;x&lt;/b&gt; &quot;q&quot;"
+    Category.objects.filter(slug="secteurs").update(name="Secteurs " + name)
+    Category.objects.filter(slug="btp").update(name="BTP " + name)
+    Tag.objects.filter(slug="chaleur").update(name="Chaleur " + name)
+    html = client.get(catalog.url + "?category=btp&tag=chaleur").content.decode()
+    assert "<b>x</b>" not in html
+    assert f'id="catalog-filter-category-secteurs-label">Secteurs {escaped}</p>' in html
+    assert f'id="catalog-filter-category-btp-label">Sous-catégories de BTP {escaped}</p>' in html
+    assert f'aria-label="Retirer BTP {escaped}">BTP {escaped}</button>' in html
+    assert f'aria-label="Retirer Chaleur {escaped}">Chaleur {escaped}</button>' in html
+    assert f">BTP {escaped}</label>" in html
 
 
 def test_empty_filter_values_are_dropped_by_a_redirect(client, catalog):
     """« Tous » sans JS envoie ?tag= : sites-conformes répondrait 404 en sélection unique."""
-    catalog.filter_selection = CatalogIndexPage.SINGLE_FILTER
-    catalog.save()
+    single(catalog)
     response = client.get(catalog.url + "?category=&tag=")
     assert response.status_code == 302
     assert response["Location"] == catalog.url

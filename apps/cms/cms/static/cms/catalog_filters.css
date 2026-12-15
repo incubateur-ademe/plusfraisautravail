@@ -35,6 +35,11 @@
   padding: 1rem 1rem 0.5rem;
 }
 
+/* Sélection unique : les groupes en sous-titres, les sous-catégories en retrait. */
+.pfat-filter__group:not(:first-of-type) {
+  margin-top: 0.5rem;
+}
+
 /* Sous-catégories en retrait, en sélection unique (single_choice_rows). */
 .pfat-filter__depth-1 {
   padding-left: 1.5rem;
@@ -54,6 +59,10 @@
 
 .pfat-catalog-active .fr-tags-group {
   margin-bottom: 0;
+}
+
+.pfat-catalog-active__form {
+  display: inline;
 }
 
 .pfat-catalog-active__reset {
