@@ -6,3 +6,8 @@ class PagesConfig(AppConfig):
     name = "cms.pages"
     label = "cms_pages"
     verbose_name = "Pages"
+
+    def ready(self):
+        from .catalog import patch_catalog_index_page
+
+        patch_catalog_index_page()
