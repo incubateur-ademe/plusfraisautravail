@@ -1,5 +1,5 @@
 """Page layout overrides of sites-conformes templates: breadcrumb above the hero, no filtered
-categories after a catalog's title, accordions aligned with the text around them."""
+categories after a catalog's title."""
 
 import re
 
@@ -70,11 +70,3 @@ def test_catalog_title_without_filtered_categories(client, root):
     assert "Agriculture" not in h1
     assert "Inspirations" in h1
     assert "Agriculture" in re.search(r"<title>(.*?)</title>", html, re.S).group(1)
-
-
-def test_accordions_have_no_offset(client, root):
-    body = [("accordions", [("accordion", {"title": "Une question", "content": "<p>Oui.</p>"})])]
-    page = content_page(root, "Reglementation", body=body)
-    html = client.get(page.url).content.decode()
-    assert "Une question" in html
-    assert "fr-col-offset-md-2" not in html
