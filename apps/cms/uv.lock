@@ -2396,7 +2396,7 @@ django = [
 [[package]]
 name = "sites-conformes"
 version = "4.5.0rc1"
-source = { url = "https://github.com/fabienheureux/sites-conformes/archive/214dbe5cc601818be073c3eea5697c4687a267ac.tar.gz" }
+source = { url = "https://github.com/fabienheureux/sites-conformes/archive/36e2918cac4d697820e55675464a43be390c4128.tar.gz" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "boto3" },
@@ -2432,7 +2432,7 @@ dependencies = [
     { name = "wand" },
     { name = "whitenoise", extra = ["brotli"] },
 ]
-sdist = { hash = "sha256:9bd50a50c36186b5110c5cbc752be24e2d393529b9a1ee43657ce63a0caf8413" }
+sdist = { hash = "sha256:fbd9d24f5f768e0e025c64446439b5f7ca3d5d065d6992fdcfee89b00661b300" }
 
 [package.metadata]
 requires-dist = [
@@ -2522,7 +2522,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7" },
     { name = "sentry-sdk", extras = ["django"], specifier = ">=2.35" },
-    { name = "sites-conformes", url = "https://github.com/fabienheureux/sites-conformes/archive/214dbe5cc601818be073c3eea5697c4687a267ac.tar.gz" },
+    { name = "sites-conformes", url = "https://github.com/fabienheureux/sites-conformes/archive/36e2918cac4d697820e55675464a43be390c4128.tar.gz" },
     { name = "sites-conformes-faq", editable = "../../packages/sites-conformes-faq" },
     { name = "sites-conformes-footer-partners", editable = "../../packages/sites-conformes-footer-partners" },
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
