@@ -24,8 +24,8 @@ de pagination et des étiquettes, qui recopient la requête, ne le gardent pas.
 Rendre une page catalogue prend de 0,7 à 1,5 s sur le processeur de la prod, pour l'essentiel en
 Python (gabarits, ORM). Pour un visiteur anonyme, chaque rendu (page ou réponse partielle) est gardé
 dans le cache ``catalog``, partagé par tous les processus, sous l'hôte, le chemin, les filtres et la
-version du site (cms/site_version.py) : une modification dans l'admin, un déploiement ou un nouveau
-jour les invalident tous. Le même rendu sert ensuite en une requête SQL. Une erreur du cache ne fait
+version du contenu (cms/site_version.py) : une modification dans l'admin ou un déploiement les
+invalident tous. Le même rendu sert ensuite en une requête SQL. Une erreur du cache ne fait
 que rendre la page comme sans lui.
 
 Le jour où sites-conformes pagine lui-même, ``test_upstream_still_ignores_pagination`` échoue :
@@ -148,7 +148,9 @@ def cache_key(page, request):
     """La clé du rendu pour cette requête, ou None s'il ne doit pas être gardé : seulement pour un
     visiteur anonyme sans cookie de session ni message, quand SiteVersionMiddleware a calculé la
     version du site (une requête GET publique, comme celles que nginx garde)."""
-    version = getattr(request, "site_version", None)
+    # Sans la date : les pages catalogue ne montrent rien qui change d'un jour à l'autre, leurs
+    # rendus restent bons jusqu'à la prochaine modification ou au prochain déploiement.
+    version = getattr(request, "content_version", None)
     if not version or request.method != "GET" or "messages" in request.COOKIES:
         return None
     if settings.SESSION_COOKIE_NAME in request.COOKIES:

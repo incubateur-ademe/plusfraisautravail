@@ -1,13 +1,17 @@
 """Pages catalogue : le rendu gardé pour les visiteurs anonymes (cache ``catalog``,
 cms/pages/catalog.py), une fois par combinaison de filtres et par version du site."""
 
+from datetime import timedelta
+
 import pytest
 from django.conf import settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from sites_conformes.core.models import CatalogIndexPage, Category
 from wagtail.models import Site
 
+from cms import site_version as site_version_module
 from cms.pages import catalog as catalog_module
 from cms.pages.models import ContentPage
 
@@ -106,3 +110,14 @@ def test_a_broken_cache_only_means_a_render(client, catalog, monkeypatch):
     monkeypatch.setattr(catalog_module, "caches", {catalog_module.CACHE_ALIAS: Broken()})
     html, _ = get(client, catalog.url)
     assert "Fiche 0" in html
+
+
+def test_a_new_day_keeps_the_renders(client, catalog, monkeypatch):
+    """La version du site change chaque jour (ETag), pas celle du contenu : rien dans une page
+    catalogue ne dépend du jour."""
+    get(client, catalog.url)
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    monkeypatch.setattr(site_version_module.timezone, "localdate", lambda: tomorrow)
+
+    _, cached = get(client, catalog.url)
+    assert cached <= CACHED_MAX

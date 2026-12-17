@@ -26,17 +26,24 @@ from django.utils.http import parse_etags, quote_etag
 from wagtail.models import ModelLogEntry, PageLogEntry
 
 
-def site_version() -> str:
+def _digest(parts) -> str:
+    return hashlib.md5(str(parts).encode(), usedforsecurity=False).hexdigest()
+
+
+def site_versions() -> tuple[str, str]:
+    """The site version, and the same without today's date: the content version, for what shows
+    no date-dependent listing (the catalogue pages' cache, cms/pages/catalog.py)."""
     latest = [
         PageLogEntry.objects.aggregate(latest=Max("timestamp"))["latest"],
         ModelLogEntry.objects.aggregate(latest=Max("timestamp"))["latest"],
     ]
-    parts = [
-        os.environ.get("BUILD_SHA", ""),
-        timezone.localdate().isoformat(),
-        max((t for t in latest if t), default=""),
-    ]
-    return hashlib.md5(str(parts).encode(), usedforsecurity=False).hexdigest()
+    build = os.environ.get("BUILD_SHA", "")
+    changed = max((t for t in latest if t), default="")
+    return _digest([build, timezone.localdate().isoformat(), changed]), _digest([build, changed])
+
+
+def site_version() -> str:
+    return site_versions()[0]
 
 
 class SiteVersionMiddleware:
@@ -55,7 +62,7 @@ class SiteVersionMiddleware:
             return self.get_response(request)
 
         # Kept on the request: the catalogue pages key their cache on it (cms/pages/catalog.py).
-        request.site_version = site_version()
+        request.site_version, request.content_version = site_versions()
         etag = quote_etag(request.site_version)
         if etag in parse_etags(request.headers.get("If-None-Match", "")):
             response = HttpResponseNotModified()
