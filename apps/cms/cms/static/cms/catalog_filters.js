@@ -203,7 +203,7 @@
     regions.forEach(function (region) {
       var name = region.getAttribute("data-catalog-region");
       var next = doc.querySelector('[data-catalog-region="' + name + '"]');
-      if (!next) return;
+      if (!next || next.hasAttribute("data-catalog-keep")) return;
       next = document.importNode(next, true);
       if (name === "filters") {
         next.classList.add("pfat-catalog-filters--auto");
@@ -245,6 +245,14 @@
       .then(function (html) {
         if (current !== sequence) return; // une réponse plus récente est attendue
         var doc = new DOMParser().parseFromString(html, "text/html");
+        // La réponse partielle omet le contenu de la page, gardé tel qu'affiché. S'il ne l'est pas
+        // (une catégorie avec sa propre description était choisie), la page complète s'ouvre.
+        var kept = doc.querySelector('[data-catalog-region="description"][data-catalog-keep="body"]');
+        if (kept && !document.querySelector('[data-catalog-region="description"][data-catalog-body]')) {
+          if (options.popstate) window.location.reload();
+          else window.location.assign(url);
+          return;
+        }
         if (options.push) window.history.pushState({ catalogFilters: true }, "", url);
         swap(doc, options);
       })

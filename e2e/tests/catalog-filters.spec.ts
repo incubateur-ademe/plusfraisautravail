@@ -89,6 +89,33 @@ test.describe('catalogue à sélection multiple', () => {
     await openList(page, sectors)
   })
 
+  test('le contenu du catalogue reste affiché, sauf la description propre à une catégorie', async ({ page }) => {
+    const body = page.getByText('Contenu du catalogue e2e.')
+    const industry = page.getByText('Description de l’industrie e2e.')
+    await open(page, MULTIPLE)
+    await expect(body).toBeVisible()
+
+    // La réponse partielle omet le contenu : celui affiché reste en place.
+    await openList(page, await listId(page, n('Secteurs')))
+    await page.getByLabel(n('BTP'), { exact: true }).check({ force: true })
+    await expect(count(page)).toHaveText('8 résultats')
+    await expect(body).toBeVisible()
+    expect(await notReloaded(page)).toBe(true)
+
+    // Une catégorie seule avec sa description la montre à la place du contenu.
+    await page.getByLabel(n('BTP'), { exact: true }).uncheck({ force: true })
+    await expect(page).toHaveURL(new RegExp(`${MULTIPLE}$`))
+    await page.getByLabel(n('Industrie'), { exact: true }).check({ force: true })
+    await expect(industry).toBeVisible()
+    await expect(body).toBeHidden()
+
+    // Le contenu à remettre n'est plus dans la page : elle s'ouvre en entier.
+    await page.getByLabel(n('Industrie'), { exact: true }).uncheck({ force: true })
+    await expect(body).toBeVisible()
+    await expect(industry).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`${MULTIPLE}$`))
+  })
+
   test('ouvrir une liste prépare ses choix : le clic suivant ne charge plus rien', async ({ page }) => {
     await open(page, MULTIPLE)
     const prefetched: string[] = []

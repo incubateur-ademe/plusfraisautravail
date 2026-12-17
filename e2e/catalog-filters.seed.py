@@ -6,7 +6,8 @@ a déjà ses « BTP » ou « Organisation ». Tout est recréé à chaque exécu
 si la création échoue, les catalogues de l'exécution précédente restent en place.
 Deux catalogues : sélection multiple (cases à cocher) et unique
 (boutons radio), avec deux groupes de catégories, des sous-catégories et une étiquette dont le
-nom contient du HTML.
+nom contient du HTML. Les catalogues ont un contenu, et « E2E Industrie » sa propre description,
+affichée à sa place quand elle est seule choisie.
 """
 
 from django.db import transaction
@@ -27,15 +28,20 @@ def catalogue(slug, title, mode):
         filter_selection=mode,
         multiple_filter_operator=CatalogIndexPage.AND_OPERATOR,
         posts_per_page=8,
+        body=[("paragraph", "<p>Contenu du catalogue e2e.</p>")],
     )
     root.add_child(instance=page)
     page.save_revision().publish()
     return page
 
 
-def category(name, slug, parent=None):
+def category(name, slug, parent=None, description=""):
     return Category.objects.create(
-        name=PREFIX + name, slug=f"e2e-{slug}", parent=parent, locale=locale
+        name=PREFIX + name,
+        slug=f"e2e-{slug}",
+        parent=parent,
+        locale=locale,
+        description=description,
     )
 
 
@@ -56,7 +62,7 @@ def seed():
         btp,
         category("Agriculture", "agriculture", sectors),
         category("Logistique", "logistique", sectors),
-        category("Industrie", "industrie", sectors),
+        category("Industrie", "industrie", sectors, "<p>Description de l’industrie e2e.</p>"),
         category("Commerce", "commerce", sectors),
         category("Gros œuvre", "gros-oeuvre", btp),
         category("Second œuvre", "second-oeuvre", btp),

@@ -15,13 +15,21 @@
 
 {% include "sites_conformes_core/blocks/messages.html" %}
 
-<div class="fr-mb-4w" data-catalog-region="description">
-  {% if current_category.description %}
+{% if current_category.description %}
+  <div class="fr-mb-4w" data-catalog-region="description">
     {{ current_category.description|richtext }}
-  {% else %}
+  </div>
+{% elif catalog_fragment %}
+  {% comment %}
+    Le contenu de la page ne change pas d'un filtre à l'autre : la réponse partielle ne le refait
+    pas, cms/catalog_filters.js garde celui affiché.
+  {% endcomment %}
+  <div class="fr-mb-4w" data-catalog-region="description" data-catalog-keep="body"></div>
+{% else %}
+  <div class="fr-mb-4w" data-catalog-region="description" data-catalog-body>
     {{ page.body }}
-  {% endif %}
-</div>
+  </div>
+{% endif %}
 
 {# Filtres en une ligne au-dessus des résultats, trois cartes par ligne sur grand écran. #}
 {% if page.show_filters %}
