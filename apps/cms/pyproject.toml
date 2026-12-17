@@ -23,6 +23,7 @@ dependencies = [
     "wagtail-block-clipboard>=0.1.0",
     "wagtail-in-a-tree>=0.1.0",
     "pfat-api",
+    "pfat-arena-cache",
 ]
 
 [tool.uv.sources]
@@ -43,6 +44,8 @@ sites-conformes-header-logo = { path = "../../packages/sites-conformes-header-lo
 sites-conformes-posthog = { path = "../../packages/sites-conformes-posthog", editable = true }
 sites-conformes-faq = { path = "../../packages/sites-conformes-faq", editable = true }
 pfat-api = { path = "../../packages/pfat-api", editable = true }
+# A C extension: installed as a built wheel (not editable), rebuilt when its source changes.
+pfat-arena-cache = { path = "../../packages/pfat-arena-cache" }
 
 [tool.uv]
 # sites-conformes caps wagtail<8 only because wagtail-2fa 1.8.0 imports the removed
