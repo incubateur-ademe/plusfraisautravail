@@ -7,10 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 
-# msgfmt, for compilemessages below, and a C compiler for packages/pfat-arena-cache.
-# Builder stage only.
+# msgfmt, for compilemessages below. Builder stage only.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gettext gcc libc6-dev \
+    && apt-get install -y --no-install-recommends gettext \
     && rm -rf /var/lib/apt/lists/*
 
 # Build context is the repo root (see .github/workflows/cms.yml / .dockerignore), not

@@ -26,9 +26,6 @@ apps/cms/staticfiles
 apps/cms/db.sqlite3
 apps/cms/build.sqlite3
 apps/cms/media
-# Local builds of the C extension (built again in the image).
-packages/pfat-arena-cache/build
-packages/pfat-arena-cache/*.egg-info
 
 # Never needed by any image build.
 .git

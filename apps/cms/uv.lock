@@ -1788,11 +1788,6 @@ requires-dist = [
 ]
 
 [[package]]
-name = "pfat-arena-cache"
-version = "0.1.0"
-source = { directory = "../../packages/pfat-arena-cache" }
-
-[[package]]
 name = "pillow"
 version = "13.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2589,7 +2584,6 @@ dependencies = [
     { name = "django-storages", extra = ["s3"] },
     { name = "gunicorn" },
     { name = "pfat-api" },
-    { name = "pfat-arena-cache" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dotenv" },
     { name = "sentry-sdk", extra = ["django"] },
@@ -2623,7 +2617,6 @@ requires-dist = [
     { name = "gunicorn", specifier = ">=23" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "pfat-api", editable = "../../packages/pfat-api" },
-    { name = "pfat-arena-cache", directory = "../../packages/pfat-arena-cache" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
