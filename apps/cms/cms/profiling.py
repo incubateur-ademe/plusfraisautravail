@@ -70,6 +70,23 @@ def calibrate_memory():
     return time.perf_counter() - start
 
 
+def _deep(n):
+    return _deep(n - 1) if n else 0
+
+
+def calibrate_frames():
+    """Des appels qui franchissent une limite de la pile des frames de CPython (blocs de 16 ko) :
+    chaque franchissement fait un mmap et un munmap, coûteux en bac à sable. La profondeur de
+    départ dépend de l'appelant : on en essaie plusieurs, on garde la plus lente."""
+    worst = 0
+    for depth in range(0, 400, 50):
+        start = time.perf_counter()
+        for _ in range(500):
+            _deep(depth)
+        worst = max(worst, time.perf_counter() - start)
+    return worst
+
+
 def cgroup_cpu():
     """Compteurs du cgroup (Linux, cgroup v2) : {} ailleurs."""
     try:
@@ -84,6 +101,7 @@ class Clock:
     def __enter__(self):
         self.calibration = calibrate()
         self.memory_calibration = calibrate_memory()
+        self.frames_calibration = calibrate_frames()
         self.steal = steal_ticks()
         self.collections = []
         self._gc_start = None
@@ -126,6 +144,7 @@ class Clock:
         lines.append(
             f"étalon (200 000 tours de boucle) {ms(self.calibration)}, "
             f"mémoire (2 × 8 Mo) {ms(self.memory_calibration)}, "
+            f"pile (500 appels profonds) {ms(self.frames_calibration)}, "
             f"{os.cpu_count()} processeurs, {cpu_model()}"
             + ("" if self.steal is None else f", volé par l'hôte {self.steal} ticks")
         )

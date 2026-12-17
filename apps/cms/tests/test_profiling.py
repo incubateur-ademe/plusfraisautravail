@@ -49,6 +49,7 @@ def test_time_alone_reports_wall_cpu_and_gc_without_cprofile(client, page):
     assert "gc : " in text
     assert "étalon " in text
     assert "mémoire (2 × 8 Mo) " in text
+    assert "pile (500 appels profonds) " in text
     assert "function calls" not in text
 
 
