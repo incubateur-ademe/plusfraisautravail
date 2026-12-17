@@ -59,6 +59,17 @@ def calibrate():
     return time.perf_counter() - start
 
 
+def calibrate_memory():
+    """De la mémoire neuve, prise puis rendue (~8 Mo) : coûteuse là où chaque page touchée
+    pour la première fois passe par l'hôte (bac à sable comme gVisor)."""
+    start = time.perf_counter()
+    for _ in range(2):
+        numbers = list(range(200_000))
+        buffer = bytearray(4 << 20)
+        del numbers, buffer
+    return time.perf_counter() - start
+
+
 def cgroup_cpu():
     """Compteurs du cgroup (Linux, cgroup v2) : {} ailleurs."""
     try:
@@ -72,6 +83,7 @@ class Clock:
 
     def __enter__(self):
         self.calibration = calibrate()
+        self.memory_calibration = calibrate_memory()
         self.steal = steal_ticks()
         self.collections = []
         self._gc_start = None
@@ -113,6 +125,7 @@ class Clock:
         ]
         lines.append(
             f"étalon (200 000 tours de boucle) {ms(self.calibration)}, "
+            f"mémoire (2 × 8 Mo) {ms(self.memory_calibration)}, "
             f"{os.cpu_count()} processeurs, {cpu_model()}"
             + ("" if self.steal is None else f", volé par l'hôte {self.steal} ticks")
         )
