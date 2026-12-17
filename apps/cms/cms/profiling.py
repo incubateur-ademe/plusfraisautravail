@@ -17,6 +17,7 @@ import gc
 import io
 import os
 import pstats
+import resource
 import time
 from pathlib import Path
 
@@ -76,6 +77,7 @@ class Clock:
         self._gc_start = None
         gc.callbacks.append(self._on_gc)
         self.cgroup = cgroup_cpu()
+        self.faults = resource.getrusage(resource.RUSAGE_SELF).ru_minflt
         self.wall, self.thread, self.process = (
             time.perf_counter(),
             time.thread_time(),
@@ -94,6 +96,7 @@ class Clock:
         self.wall = time.perf_counter() - self.wall
         self.thread = time.thread_time() - self.thread
         self.process = time.process_time() - self.process
+        self.faults = resource.getrusage(resource.RUSAGE_SELF).ru_minflt - self.faults
         gc.callbacks.remove(self._on_gc)
         after = cgroup_cpu()
         self.cgroup = {k: after[k] - self.cgroup.get(k, 0) for k in after}
@@ -104,7 +107,7 @@ class Clock:
         ms = lambda seconds: f"{seconds * 1000:.1f} ms"  # noqa: E731
         lines = [
             f"durée réelle {ms(self.wall)}, processeur : fil {ms(self.thread)}, "
-            f"processus {ms(self.process)}",
+            f"processus {ms(self.process)}, défauts de page {self.faults}",
             f"gc : {len(self.collections)} passes, {ms(sum(d for _, d in self.collections))}"
             + "".join(f", gén. {g} {ms(d)}" for g, d in self.collections if g == 2),
         ]

@@ -45,6 +45,7 @@ def test_time_alone_reports_wall_cpu_and_gc_without_cprofile(client, page):
 
     assert text.startswith("durée réelle ")
     assert "processeur : fil " in text
+    assert "défauts de page " in text
     assert "gc : " in text
     assert "étalon " in text
     assert "function calls" not in text
