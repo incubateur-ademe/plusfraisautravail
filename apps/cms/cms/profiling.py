@@ -15,6 +15,7 @@ n'est pas prise dans le cache des pages catalogue : le profil est celui d'un vra
 import cProfile
 import gc
 import io
+import os
 import pstats
 import time
 from pathlib import Path
@@ -25,6 +26,36 @@ PARAM = "_profile"
 SORTS = {"tottime", "cumulative"}
 LINES = 60
 CPU_STAT = Path("/sys/fs/cgroup/cpu.stat")
+PROC_STAT = Path("/proc/stat")
+CPUINFO = Path("/proc/cpuinfo")
+
+
+def steal_ticks():
+    """Temps « volé » à la machine virtuelle par l'hôte (ticks, /proc/stat) : None ailleurs."""
+    try:
+        fields = PROC_STAT.read_text().split("\n", 1)[0].split()
+        return int(fields[8])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def cpu_model():
+    try:
+        for line in CPUINFO.read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "?"
+
+
+def calibrate():
+    """Une boucle Python fixe : sa durée compare les processeurs (et leur partage)."""
+    start = time.perf_counter()
+    total = 0
+    for i in range(200_000):
+        total += i % 7
+    return time.perf_counter() - start
 
 
 def cgroup_cpu():
@@ -39,6 +70,8 @@ class Clock:
     """Durée réelle, temps processeur et pauses du gc pendant un bloc."""
 
     def __enter__(self):
+        self.calibration = calibrate()
+        self.steal = steal_ticks()
         self.collections = []
         self._gc_start = None
         gc.callbacks.append(self._on_gc)
@@ -64,6 +97,8 @@ class Clock:
         gc.callbacks.remove(self._on_gc)
         after = cgroup_cpu()
         self.cgroup = {k: after[k] - self.cgroup.get(k, 0) for k in after}
+        steal = steal_ticks()
+        self.steal = None if steal is None or self.steal is None else steal - self.steal
 
     def report(self):
         ms = lambda seconds: f"{seconds * 1000:.1f} ms"  # noqa: E731
@@ -73,6 +108,11 @@ class Clock:
             f"gc : {len(self.collections)} passes, {ms(sum(d for _, d in self.collections))}"
             + "".join(f", gén. {g} {ms(d)}" for g, d in self.collections if g == 2),
         ]
+        lines.append(
+            f"étalon (200 000 tours de boucle) {ms(self.calibration)}, "
+            f"{os.cpu_count()} processeurs, {cpu_model()}"
+            + ("" if self.steal is None else f", volé par l'hôte {self.steal} ticks")
+        )
         if self.cgroup:
             usec = self.cgroup.get("throttled_usec", 0)
             lines.append(
