@@ -37,7 +37,10 @@
 {% block content %}
   {% translate "selected" as selected_label %}
   {% translate "unselected" as unselected_label %}
-  {% include "sites_conformes_core/blocks/heading.html" %}
+  {# Override: the filtered categories are not repeated after the H1 (page or hero), the selected filters already show them. #}
+  {% with extra_title="" %}
+    {% include "sites_conformes_core/blocks/heading.html" %}
+  {% endwith %}
 
   <div class="fr-container fr-pt-4w">
     {% include "cms/catalog_regions.html" %}

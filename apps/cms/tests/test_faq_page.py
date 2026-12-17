@@ -58,6 +58,23 @@ def test_checked_page_gets_faqpage_markup(client, question):
     assert question.question in html
 
 
+def test_link_to_the_current_page_is_hidden(client, question):
+    reglementation = make_page("Reglementation", question)
+    question.link_page = reglementation
+    question.save()
+    other = make_page("Fortes chaleurs", question, seo=False)
+    assert "En savoir plus" not in client.get(reglementation.url).content.decode()
+    other_html = client.get(other.url).content.decode()
+    assert f'href="{reglementation.url}">En savoir plus</a>' in other_html
+
+
+def test_external_link_to_the_current_page_is_hidden(client, question):
+    page = make_page("Reglementation", question)
+    question.link_url = page.full_url
+    question.save()
+    assert "En savoir plus" not in client.get(page.url).content.decode()
+
+
 def test_unchecked_page_has_no_markup(client, question):
     a = make_page("Page A", question, seo=False)
     b = make_page("Page B", question)

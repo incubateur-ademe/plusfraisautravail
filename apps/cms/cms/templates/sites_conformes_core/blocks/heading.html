@@ -1,0 +1,11 @@
+{% comment %}
+  Override of sites_conformes_core/blocks/heading.html (sites-conformes 214dbe5): with a hero,
+  the breadcrumb goes above it, at the very top of the page. Without a hero the page template
+  renders it in its usual place, which is already the top. See blocks/breadcrumbs.html.
+{% endcomment %}
+{% if page.hero %}
+  <div class="fr-container">
+    {% include "sites_conformes_core/blocks/breadcrumbs.html" with breadcrumbs_above_hero=True %}
+  </div>
+{% endif %}
+{% include "sites_conformes_core/blocks/blocks_stream.html" with stream=page.hero %}

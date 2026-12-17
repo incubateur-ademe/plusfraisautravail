@@ -4,7 +4,7 @@
   <p class="fr-text--sm fr-mb-2w"><em>{{ question.authors_line }}</em></p>
 {% endif %}
 {{ question.answer|richtext|external_links_blank }}
-{% if question.link %}
+{% if show_link %}
   <p class="fr-mt-2w fr-mb-0">
     {% with text=question.link_text|default:"En savoir plus" %}
     {% if question.link_is_external %}
