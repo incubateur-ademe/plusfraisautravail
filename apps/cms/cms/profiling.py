@@ -1,7 +1,11 @@
 """Profil d'une requête sur le serveur même, pour un superutilisateur connecté : ajouter
 ``?_profile=1`` à l'URL renvoie, à la place de la page, les fonctions où la requête a passé son
 temps (cProfile), triées par temps propre (``?_profile=tottime``, par défaut) ou cumulé
-(``?_profile=cumulative``).
+(``?_profile=cumulative``). ``?_profile=time`` rend la page sans cProfile et ne garde que l'en-tête
+de chaque profil : durée réelle, temps processeur du fil et du processus, passes du ramasse-miettes
+(gc) et leur durée, et le temps où le conteneur a été privé de processeur (cgroup ``cpu.stat``).
+Un temps processeur bien plus court que la durée réelle : le processus attendait la base, ou un
+processeur que l'hébergeur ne lui donnait pas.
 
 Le processeur et le réseau de Scaleway ne se reproduisent pas sur un poste de développement :
 c'est le moyen de voir où part le temps d'une page en ligne (preview ou prod). Connecté, la page
@@ -9,14 +13,73 @@ n'est pas prise dans le cache des pages catalogue : le profil est celui d'un vra
 """
 
 import cProfile
+import gc
 import io
 import pstats
+import time
+from pathlib import Path
 
 from django.http import HttpResponse
 
 PARAM = "_profile"
 SORTS = {"tottime", "cumulative"}
 LINES = 60
+CPU_STAT = Path("/sys/fs/cgroup/cpu.stat")
+
+
+def cgroup_cpu():
+    """Compteurs du cgroup (Linux, cgroup v2) : {} ailleurs."""
+    try:
+        return {k: int(v) for k, v in (line.split() for line in CPU_STAT.read_text().splitlines())}
+    except (OSError, ValueError):
+        return {}
+
+
+class Clock:
+    """Durée réelle, temps processeur et pauses du gc pendant un bloc."""
+
+    def __enter__(self):
+        self.collections = []
+        self._gc_start = None
+        gc.callbacks.append(self._on_gc)
+        self.cgroup = cgroup_cpu()
+        self.wall, self.thread, self.process = (
+            time.perf_counter(),
+            time.thread_time(),
+            time.process_time(),
+        )
+        return self
+
+    def _on_gc(self, phase, info):
+        if phase == "start":
+            self._gc_start = time.perf_counter()
+        elif self._gc_start is not None:
+            self.collections.append((info["generation"], time.perf_counter() - self._gc_start))
+            self._gc_start = None
+
+    def __exit__(self, *exc):
+        self.wall = time.perf_counter() - self.wall
+        self.thread = time.thread_time() - self.thread
+        self.process = time.process_time() - self.process
+        gc.callbacks.remove(self._on_gc)
+        after = cgroup_cpu()
+        self.cgroup = {k: after[k] - self.cgroup.get(k, 0) for k in after}
+
+    def report(self):
+        ms = lambda seconds: f"{seconds * 1000:.1f} ms"  # noqa: E731
+        lines = [
+            f"durée réelle {ms(self.wall)}, processeur : fil {ms(self.thread)}, "
+            f"processus {ms(self.process)}",
+            f"gc : {len(self.collections)} passes, {ms(sum(d for _, d in self.collections))}"
+            + "".join(f", gén. {g} {ms(d)}" for g, d in self.collections if g == 2),
+        ]
+        if self.cgroup:
+            usec = self.cgroup.get("throttled_usec", 0)
+            lines.append(
+                f"cgroup : {ms(self.cgroup.get('usage_usec', 0) / 1e6)} de processeur, "
+                f"bridé {self.cgroup.get('nr_throttled', 0)} fois, {ms(usec / 1e6)}"
+            )
+        return "\n".join(lines) + "\n\n"
 
 
 class ProfileMiddleware:
@@ -35,16 +98,21 @@ class ProfileMiddleware:
         request.GET = query
         request.META["QUERY_STRING"] = query.urlencode()
 
-        profile = cProfile.Profile()
-        profile.enable()
-        response = self.get_response(request)
-        if hasattr(response, "render") and not getattr(response, "is_rendered", True):
-            response.render()
-        profile.disable()
+        profile = None if sort == "time" else cProfile.Profile()
+        with Clock() as clock:
+            if profile:
+                profile.enable()
+            response = self.get_response(request)
+            if hasattr(response, "render") and not getattr(response, "is_rendered", True):
+                response.render()
+            if profile:
+                profile.disable()
 
-        out = io.StringIO()
-        stats = pstats.Stats(profile, stream=out)
-        stats.sort_stats(sort if sort in SORTS else "tottime").print_stats(LINES)
+        out = io.StringIO(clock.report())
+        out.seek(0, io.SEEK_END)
+        if profile:
+            stats = pstats.Stats(profile, stream=out)
+            stats.sort_stats(sort if sort in SORTS else "tottime").print_stats(LINES)
         result = HttpResponse(out.getvalue(), content_type="text/plain; charset=utf-8")
         result["Cache-Control"] = "private, no-store"
         return result

@@ -39,6 +39,16 @@ def test_superuser_gets_the_profile(client, page):
     assert response["Cache-Control"] == "private, no-store"
 
 
+def test_time_alone_reports_wall_cpu_and_gc_without_cprofile(client, page):
+    user(client, is_staff=True, is_superuser=True)
+    text = client.get(page.url, {"_profile": "time"}).content.decode()
+
+    assert text.startswith("durée réelle ")
+    assert "processeur : fil " in text
+    assert "gc : " in text
+    assert "function calls" not in text
+
+
 @pytest.mark.parametrize("flags", [{}, {"is_staff": True}])
 def test_others_get_the_page(client, page, flags):
     if flags is not None:
