@@ -140,6 +140,16 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "pfat_api_cache",
     },
+    # Rendered catalogue pages for anonymous visitors, one per filter combination
+    # and site version (cms/pages/catalog.py). Shared by every worker and instance:
+    # a combination is rendered once, not once per process. Its own table, so that
+    # culling it never drops an alert snapshot. `createcachetable` in manage_jobs.sh.
+    "catalog": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "pfat_catalog_cache",
+        "TIMEOUT": 86400,  # the site version changes every day anyway
+        "OPTIONS": {"MAX_ENTRIES": 2000},
+    },
 }
 
 # The alert and Climadiag API served under /api/ (packages/pfat-api).

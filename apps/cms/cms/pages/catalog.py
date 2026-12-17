@@ -16,14 +16,31 @@ Les étiquettes proposées (``get_tags``, avec le nombre de pages de chacune) é
 chaque ``page.show_filters`` du gabarit : elles sont gardées sur la page de ``get_context`` jusqu'au
 rendu de la réponse, puis oubliées.
 
+Après un choix de filtre, cms/catalog_filters.js demande la même URL avec ``?fragment=1`` : la
+réponse ne contient que les blocs qu'il remplace (cms/catalog_fragment.html), sans en-tête, menus ni
+pied de page, la moitié du rendu. Le paramètre est retiré de ``request.GET`` avant tout : les liens
+de pagination et des étiquettes, qui recopient la requête, ne le gardent pas.
+
+Rendre une page catalogue prend de 0,7 à 1,5 s sur le processeur de la prod, pour l'essentiel en
+Python (gabarits, ORM). Pour un visiteur anonyme, chaque rendu (page ou réponse partielle) est gardé
+dans le cache ``catalog``, partagé par tous les processus, sous l'hôte, le chemin, les filtres et la
+version du site (cms/site_version.py) : une modification dans l'admin, un déploiement ou un nouveau
+jour les invalident tous. Le même rendu sert ensuite en une requête SQL. Une erreur du cache ne fait
+que rendre la page comme sans lui.
+
 Le jour où sites-conformes pagine lui-même, ``test_upstream_still_ignores_pagination`` échoue :
 retirer alors la correction de la pagination d'ici.
 """
 
+import hashlib
 import logging
+import zlib
 from collections import defaultdict
 
+from django.conf import settings
+from django.core.cache import caches
 from django.core.paginator import Page as PaginatorPage
+from django.http import HttpResponse
 from sites_conformes.core.models import CatalogIndexPage
 from wagtail.blocks import StreamValue
 
@@ -55,6 +72,10 @@ _upstream_get_context = CatalogIndexPage.get_context
 _upstream_get_tags = CatalogIndexPage.get_tags
 _upstream_serve = CatalogIndexPage.serve
 _upstream_serve_preview = CatalogIndexPage.serve_preview
+_upstream_get_template = CatalogIndexPage.get_template
+FRAGMENT_PARAM = "fragment"
+FRAGMENT_TEMPLATE = "cms/catalog_fragment.html"
+CACHE_ALIAS = "catalog"
 _warned = set()
 
 
@@ -107,8 +128,78 @@ def forget_tags_after(page, response):
     return response
 
 
+def take_fragment_param(request):
+    """Retire ``?fragment=`` de la requête et note si la réponse partielle est demandée."""
+    if FRAGMENT_PARAM in request.GET:
+        query = request.GET.copy()
+        request.catalog_fragment = query.pop(FRAGMENT_PARAM) == ["1"]
+        request.GET = query
+        # Ce que lisent les gabarits (url_remplace_params lit request.GET, d'autres la chaîne).
+        request.META["QUERY_STRING"] = query.urlencode()
+
+
+def get_template(self, request, *args, **kwargs):
+    if getattr(request, "catalog_fragment", False):
+        return FRAGMENT_TEMPLATE
+    return _upstream_get_template(self, request, *args, **kwargs)
+
+
+def cache_key(page, request):
+    """La clé du rendu pour cette requête, ou None s'il ne doit pas être gardé : seulement pour un
+    visiteur anonyme sans cookie de session ni message, quand SiteVersionMiddleware a calculé la
+    version du site (une requête GET publique, comme celles que nginx garde)."""
+    version = getattr(request, "site_version", None)
+    if not version or request.method != "GET" or "messages" in request.COOKIES:
+        return None
+    if settings.SESSION_COOKIE_NAME in request.COOKIES:
+        return None
+    query = sorted((key, value) for key in request.GET for value in request.GET.getlist(key))
+    parts = [
+        version,
+        page.pk,
+        request.get_host(),
+        request.path,
+        query,
+        bool(getattr(request, "catalog_fragment", False)),
+    ]
+    return "page:" + hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def cached_response(key):
+    try:
+        cached = caches[CACHE_ALIAS].get(key)
+    except Exception:
+        logger.exception("Lecture du cache des pages catalogue impossible")
+        return None
+    if cached is None:
+        return None
+    content_type, content = cached
+    return HttpResponse(zlib.decompress(content), content_type=content_type)
+
+
+def store_response(key, response):
+    if response.status_code != 200 or response.streaming:
+        return
+    try:
+        caches[CACHE_ALIAS].set(
+            key, (response["Content-Type"], zlib.compress(response.content, level=6))
+        )
+    except Exception:
+        logger.exception("Écriture du cache des pages catalogue impossible")
+
+
 def serve(self, request, *args, **kwargs):
-    return forget_tags_after(self, _upstream_serve(self, request, *args, **kwargs))
+    take_fragment_param(request)
+    key = cache_key(self, request)
+    if key and (response := cached_response(key)):
+        return response
+    response = forget_tags_after(self, _upstream_serve(self, request, *args, **kwargs))
+    if key:
+        if hasattr(response, "add_post_render_callback"):
+            response.add_post_render_callback(lambda rendered: store_response(key, rendered))
+        else:
+            store_response(key, response)
+    return response
 
 
 def serve_preview(self, request, *args, **kwargs):
@@ -122,3 +213,4 @@ def patch_catalog_index_page():
     CatalogIndexPage.get_tags = get_tags
     CatalogIndexPage.serve = serve
     CatalogIndexPage.serve_preview = serve_preview
+    CatalogIndexPage.get_template = get_template

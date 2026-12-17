@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+{% comment %}
+  Réponse partielle d'une page catalogue (?fragment=1, cms/pages/catalog.py) : seulement ce que
+  cms/catalog_filters.js remplace après un choix de filtre, sans en-tête, menus ni pied de page,
+  qui coûtaient la moitié du rendu. Jamais affichée telle quelle.
+{% endcomment %}
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex">
+    {% include "cms/catalog_title.html" %}
+  </head>
+  <body>
+    {% include "cms/catalog_regions.html" %}
+  </body>
+</html>

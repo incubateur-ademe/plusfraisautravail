@@ -98,7 +98,7 @@ def test_one_apply_button_without_js_and_a_hint_and_a_live_region_with_js(client
         html,
     )
     # Le nombre de résultats, visible, et annoncé après chaque mise à jour (RGAA 7.5).
-    assert 'id="catalog-results-count" tabindex="-1">\n        4 résultats' in html
+    assert re.search(r'id="catalog-results-count" tabindex="-1">\s*4 résultats', html)
     assert (
         '<p class="fr-sr-only" id="catalog-results-status" role="status" aria-live="polite">'
         in html

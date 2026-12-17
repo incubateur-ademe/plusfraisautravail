@@ -131,7 +131,9 @@ def test_upstream_still_ignores_pagination(catalog):
     )
 
 
-def test_a_context_without_paginator_is_left_as_is(client, catalog, monkeypatch, caplog):
+def test_a_context_without_paginator_is_left_as_is(
+    client, catalog, monkeypatch, caplog, no_catalog_cache
+):
     upstream = catalog_module._upstream_get_context
 
     def without_paginator(self, request, *args, **kwargs):

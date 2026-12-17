@@ -89,6 +89,29 @@ test.describe('catalogue à sélection multiple', () => {
     await openList(page, sectors)
   })
 
+  test('ouvrir une liste prépare ses choix : le clic suivant ne charge plus rien', async ({ page }) => {
+    await open(page, MULTIPLE)
+    const prefetched: string[] = []
+    let asked = 0
+    page.on('request', (request) => {
+      if (request.resourceType() !== 'fetch') return
+      if (request.headers()['x-catalog-prefetch']) prefetched.push(new URL(request.url()).search)
+      else asked++
+    })
+    const sectors = await listId(page, n('Secteurs'))
+    await openList(page, sectors)
+    // Une réponse partielle par choix de la liste, demandées une à une.
+    await expect.poll(() => prefetched.some((search) => /category=e2e-btp/.test(search))).toBe(true)
+    expect(prefetched.every((search) => search.includes('fragment=1'))).toBe(true)
+    await page.waitForLoadState('networkidle')
+
+    await page.getByLabel(n('BTP'), { exact: true }).check({ force: true })
+    await expect(count(page)).toHaveText('8 résultats')
+    await expect(page).toHaveURL(/\?category=e2e-btp$/)
+    expect(asked).toBe(0)
+    expect(await notReloaded(page)).toBe(true)
+  })
+
   test('seule la dernière réponse compte, et Précédent / Suivant rejouent les filtres', async ({ page }) => {
     await open(page, MULTIPLE)
     // La première réponse arrive après les suivantes.
@@ -255,14 +278,15 @@ test.describe('catalogue à sélection unique', () => {
     // En sélection unique, l'étiquette du choix seul.
     await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveText([n('TPE')])
 
+    // Au plus un chargement pour les quatre flèches : aucun si l'ouverture de la liste a déjà
+    // préparé ce choix (les requêtes préparées ne comptent pas).
     let fetches = 0
     page.on('request', (request) => {
-      if (request.resourceType() === 'fetch') fetches++
+      if (request.resourceType() === 'fetch' && !request.headers()['x-catalog-prefetch']) fetches++
     })
     for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp')
-    await expect.poll(() => fetches).toBe(1)
-    await page.waitForTimeout(500)
-    expect(fetches).toBe(1)
+    await page.waitForTimeout(800)
+    expect(fetches).toBeLessThanOrEqual(1)
     const focused = await focusedId(page)
     const value = await page.locator(`#${focused}`).getAttribute('value')
     await expect(page).toHaveURL(new RegExp(`category=${value}$`))

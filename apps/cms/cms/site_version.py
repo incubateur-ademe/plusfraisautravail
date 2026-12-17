@@ -54,7 +54,9 @@ class SiteVersionMiddleware:
         if not self._applies(request):
             return self.get_response(request)
 
-        etag = quote_etag(site_version())
+        # Kept on the request: the catalogue pages key their cache on it (cms/pages/catalog.py).
+        request.site_version = site_version()
+        etag = quote_etag(request.site_version)
         if etag in parse_etags(request.headers.get("If-None-Match", "")):
             response = HttpResponseNotModified()
             response["ETag"] = etag

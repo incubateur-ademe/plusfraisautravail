@@ -15,15 +15,29 @@
   var REGION = "[data-catalog-region]";
   var COUNT_ID = "catalog-results-count";
   var DEBOUNCE_MS = 300; // flèches dans des boutons radio : un seul chargement à la fin
+  var PREFETCH_DELAY_MS = 150; // une liste ouverte puis aussitôt refermée ne charge rien
+  var PREFETCH_MAX = 20; // choix d'une liste préparés à son ouverture
   var ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 
   if (!document.querySelector(FORM)) return;
-  var enhanced = !!(window.fetch && window.DOMParser && window.history.pushState && window.URLSearchParams);
+  var enhanced = !!(
+    window.fetch &&
+    window.DOMParser &&
+    window.history.pushState &&
+    window.URLSearchParams &&
+    window.Map &&
+    window.URL
+  );
 
   var status = document.getElementById("catalog-results-status");
   var hint = document.querySelector(".pfat-catalog-filters__hint");
-  var controller = null;
   var sequence = 0;
+  // Réponses reçues ou attendues, par URL de la réponse partielle : revenir à une combinaison
+  // déjà vue (Précédent, cocher puis décocher), ou choisir ce que l'ouverture d'une liste a déjà
+  // préparé, ne refait pas de requête. Le temps de la page seulement.
+  var responses = new Map();
+  var RESPONSES_MAX = 60;
+  var prefetching = null; // la liste dont les choix se préparent
   var timer = null;
   var arrowAt = 0;
 
@@ -72,6 +86,82 @@
     url.hash = "";
     url.search = params.toString();
     return url.href;
+  }
+
+  // La réponse partielle de la même page : seulement les blocs remplacés (cms/catalog_fragment.html).
+  function fragmentOf(url) {
+    var fragment = new URL(url);
+    fragment.hash = "";
+    fragment.searchParams.set("fragment", "1");
+    return fragment.href;
+  }
+
+  // La réponse partielle, demandée une seule fois même si un clic arrive pendant sa préparation.
+  function load(fragment, low) {
+    var known = responses.get(fragment);
+    if (known) {
+      responses.delete(fragment); // la plus récemment servie, gardée le plus longtemps
+      responses.set(fragment, known);
+      return known;
+    }
+    var options = { headers: { Accept: "text/html" }, credentials: "same-origin" };
+    if (low) {
+      options.priority = "low";
+      options.headers["X-Catalog-Prefetch"] = "1"; // pour les tests e2e : préparée, pas demandée
+    }
+    var html = fetch(fragment, options).then(function (response) {
+      if (!response.ok) throw new Error(response.status);
+      return response.text();
+    });
+    responses.set(fragment, html);
+    html.catch(function () {
+      if (responses.get(fragment) === html) responses.delete(fragment);
+    });
+    if (responses.size > RESPONSES_MAX) responses.delete(responses.keys().next().value);
+    return html;
+  }
+
+  // L'URL qu'aurait la page si l'on choisissait cette case ou ce bouton radio (comme onChange).
+  function urlWith(input) {
+    var formElement = form();
+    var saved = Array.prototype.map.call(formElement.elements, function (element) {
+      return [element, element.checked];
+    });
+    if (input.type === "radio") {
+      input.checked = true;
+    } else {
+      input.checked = !input.checked;
+      if (!input.checked && input.dataset.path) {
+        formElement.querySelectorAll('[data-path^="' + input.dataset.path + '"]').forEach(function (child) {
+          child.checked = false;
+        });
+      }
+    }
+    var url = urlOf(formElement);
+    saved.forEach(function (pair) {
+      pair[0].checked = pair[1];
+    });
+    return url;
+  }
+
+  // Prépare, une à la fois et en priorité basse, la réponse de chaque choix de la liste ouverte :
+  // le clic qui suit l'affiche sans attendre. S'arrête quand la liste se ferme.
+  function prefetch(panel) {
+    var token = {};
+    prefetching = token;
+    window.setTimeout(function () {
+      if (prefetching !== token || !isOpen(panel)) return;
+      var queue = [];
+      panel.querySelectorAll("input[name]").forEach(function (input) {
+        if (input.disabled || queue.length >= PREFETCH_MAX) return;
+        var fragment = fragmentOf(urlWith(input));
+        if (!responses.has(fragment) && queue.indexOf(fragment) === -1) queue.push(fragment);
+      });
+      (function next() {
+        if (prefetching !== token || !queue.length || !isOpen(panel) || !panel.isConnected) return;
+        load(queue.shift(), true).then(next, next);
+      })();
+    }, PREFETCH_DELAY_MS);
   }
 
   function announce(text) {
@@ -130,7 +220,11 @@
     if (doc.title) document.title = doc.title;
 
     var open = openId && document.getElementById(openId);
-    if (open) open.scrollTop = scrollTop;
+    if (open) {
+      open.scrollTop = scrollTop;
+      // Les choix de la liste restée ouverte mènent maintenant à d'autres combinaisons.
+      if (enhanced) prefetch(open);
+    }
 
     var target = focusId && document.getElementById(focusId);
     if (!target && focusId && open) target = toggleOf(open);
@@ -145,23 +239,16 @@
   // options.push : nouvelle entrée d'historique ; options.popstate : l'URL est déjà la bonne.
   function update(url, options) {
     window.clearTimeout(timer);
-    if (controller) controller.abort();
-    controller = window.AbortController ? new AbortController() : null;
     var current = ++sequence;
 
-    fetch(url, { headers: { Accept: "text/html" }, signal: controller && controller.signal, credentials: "same-origin" })
-      .then(function (response) {
-        if (!response.ok) throw new Error(response.status);
-        return response.text();
-      })
+    load(fragmentOf(url), false)
       .then(function (html) {
         if (current !== sequence) return; // une réponse plus récente est attendue
         var doc = new DOMParser().parseFromString(html, "text/html");
         if (options.push) window.history.pushState({ catalogFilters: true }, "", url);
         swap(doc, options);
       })
-      .catch(function (error) {
-        if (error && error.name === "AbortError") return;
+      .catch(function () {
         if (current !== sequence) return;
         // En cas d'échec, la page filtrée s'ouvre normalement, sans entrée d'historique en double.
         if (options.popstate) window.location.reload();
@@ -268,14 +355,18 @@
   document.addEventListener(
     "dsfr.disclose",
     function (event) {
-      if (event.target.matches && event.target.matches(PANEL)) setOpen(event.target, true);
+      if (!event.target.matches || !event.target.matches(PANEL)) return;
+      setOpen(event.target, true);
+      if (enhanced) prefetch(event.target);
     },
     true,
   );
   document.addEventListener(
     "dsfr.conceal",
     function (event) {
-      if (event.target.matches && event.target.matches(PANEL)) setOpen(event.target, false);
+      if (!event.target.matches || !event.target.matches(PANEL)) return;
+      setOpen(event.target, false);
+      if (prefetching) prefetching = null;
     },
     true,
   );

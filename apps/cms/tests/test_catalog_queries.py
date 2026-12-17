@@ -26,6 +26,11 @@ def plain_storages(settings):
     }
 
 
+@pytest.fixture(autouse=True)
+def _rendered_every_time(no_catalog_cache):
+    """Le coût du rendu, pas celui d'un rendu gardé (test_catalog_cache.py)."""
+
+
 def hero(block_type, image):
     """Un en-tête du type donné, avec l'image en couverture de la carte (``entry.cover``)."""
     block = ContentPage._meta.get_field("hero").stream_block.child_blocks[block_type]

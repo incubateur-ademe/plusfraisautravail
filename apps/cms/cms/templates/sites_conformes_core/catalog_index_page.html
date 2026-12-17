@@ -2,29 +2,7 @@
 {% load static dsfr_tags wagtailcore_tags wagtailimages_tags wagtail_dsfr_tags i18n %}
 
 {% block title %}
-  <title>
-    {{ page.seo_title|default:page.title }}
-    {% if current_category %}
-      — {% translate "Category:" %} {{ current_category }}
-    {% endif %}
-    {% if current_tags %}
-      — {% translate "Tags:" %}
-      {% for tag in current_tags %}
-        {{ tag.name }}
-        {% if not forloop.last %},{% endif %}
-      {% endfor %}
-    {% endif %}
-    {% if current_author %}
-      - {% translate "Author:" %} {{ current_author }}
-    {% endif %}
-    {% if current_source %}
-      - {% translate "Source:" %} {{ current_source }}
-    {% endif %}
-
-    {% if paginator.num_pages > 1 %}- Page {{ entries.number }}  / {{ paginator.num_pages }}{% endif %}
-
-    — {{ settings.sites_conformes_core.CmsDsfrConfig.site_title }}
-  </title>
+  {% include "cms/catalog_title.html" %}
 {% endblock title %}
 
 {% if page.search_description %}
@@ -62,50 +40,7 @@
   {% include "sites_conformes_core/blocks/heading.html" %}
 
   <div class="fr-container fr-pt-4w">
-    {# Les blocs data-catalog-region changent avec les filtres : cms/catalog_filters.js les remplace. #}
-    <div data-catalog-region="breadcrumbs">
-      {% include "sites_conformes_core/blocks/breadcrumbs.html" %}
-    </div>
-    {% if page.show_title %}
-      <h1 data-catalog-region="title">
-        {{ page.title }}
-        {% if extra_title %}: {{ extra_title }}{% endif %}
-        {% include "sites_conformes_core/blocks/page_visibility.html" %}
-      </h1>
-    {% endif %}
-
-    {% include "sites_conformes_core/blocks/messages.html" %}
-
-    <div class="fr-mb-4w" data-catalog-region="description">
-      {% if current_category.description %}
-        {{ current_category.description|richtext }}
-      {% else %}
-        {{ page.body }}
-      {% endif %}
-    </div>
-
-    {# Filtres en une ligne au-dessus des résultats, trois cartes par ligne sur grand écran. #}
-    {% if page.show_filters %}
-      {% include "cms/catalog_filters.html" %}
-      {# Annonce le nombre de résultats après chaque mise à jour sur place (RGAA 7.5). #}
-      <p class="fr-sr-only" id="catalog-results-status" role="status" aria-live="polite"></p>
-    {% endif %}
-
-    <div id="posts-list" class="fr-mb-4w" data-catalog-region="results">
-      <h2 class="fr-h6" id="catalog-results-count" tabindex="-1">
-        {% with count=paginator.count %}{{ count }} résultat{% if count > 1 %}s{% endif %}{% endwith %}
-      </h2>
-      {% if paginator.count %}
-        <div class="fr-grid-row fr-grid-row--gutters">
-          {% include "sites_conformes_core/blocks/catalog_index_entries_list.html" %}
-        </div>
-        {% if entries.paginator.num_pages > 1 %}
-          <div class="fr-container fr-grid-row fr-grid-row--center fr-mt-6w">{% dsfr_pagination entries %}</div>
-        {% endif %}
-      {% else %}
-        {% include "cms/catalog_no_results.html" %}
-      {% endif %}
-    </div>
+    {% include "cms/catalog_regions.html" %}
   </div>
 {% endblock content %}
 
