@@ -23,6 +23,7 @@ dependencies = [
     "wagtail-block-clipboard>=0.1.0",
     "wagtail-in-a-tree>=0.1.0",
     "pfat-api",
+    "wagtail-block-dnd>=0.1.2",
 ]
 
 [tool.uv.sources]
