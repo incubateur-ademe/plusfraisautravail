@@ -82,9 +82,9 @@ def test_filters_are_dropdowns_above_the_results(client, catalog):
     assert re.search(r'aria-controls="catalog-filter-tag-0"[^>]*>\s*Sélectionner\s*</button>', html)
 
 
-def test_one_apply_button_without_js_and_a_hint_and_a_live_region_with_js(client, catalog):
+def test_one_apply_button_without_js_and_a_live_region_with_js(client, catalog):
     html = client.get(catalog.url).content.decode()
-    # Sans JS, un seul bouton sous la ligne ; le script le masque et affiche l'indication.
+    # Sans JS, un seul bouton sous la ligne ; le script le masque.
     assert html.count('type="submit"') == 1
     assert re.search(
         r'class="pfat-catalog-filters__submit[^"]*">\s*'
@@ -92,11 +92,7 @@ def test_one_apply_button_without_js_and_a_hint_and_a_live_region_with_js(client
         html,
     )
     assert "Filtrer</button>" not in html
-    assert re.search(
-        r'class="[^"]*pfat-catalog-filters__hint" hidden>\s*'
-        r"Les résultats se mettent à jour à chaque sélection\.",
-        html,
-    )
+    assert "chaque sélection" not in html
     # Le nombre de résultats, visible, et annoncé après chaque mise à jour (RGAA 7.5).
     assert re.search(r'id="catalog-results-count" tabindex="-1">\s*4 résultats', html)
     assert (

@@ -30,7 +30,6 @@
   );
 
   var status = document.getElementById("catalog-results-status");
-  var hint = document.querySelector(".pfat-catalog-filters__hint");
   var sequence = 0;
   // Réponses reçues ou attendues, par URL de la réponse partielle : revenir à une combinaison
   // déjà vue (Précédent, cocher puis décocher), ou choisir ce que l'ouverture d'une liste a déjà
@@ -409,5 +408,4 @@
   });
 
   form().classList.add("pfat-catalog-filters--auto");
-  if (hint) hint.hidden = false;
 })();

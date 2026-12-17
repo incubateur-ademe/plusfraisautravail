@@ -65,7 +65,6 @@ function delayFetches(page: Page, delays: number[]) {
 test.describe('catalogue à sélection multiple', () => {
   test('chaque case met les résultats à jour sur place', async ({ page }) => {
     await open(page, MULTIPLE)
-    await expect(page.getByText('Les résultats se mettent à jour à chaque sélection.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Appliquer les filtres' })).toBeHidden()
 
     const sectors = await listId(page, n('Secteurs'))
