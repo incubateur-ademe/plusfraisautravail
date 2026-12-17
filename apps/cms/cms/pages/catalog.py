@@ -37,9 +37,11 @@ import logging
 import zlib
 from collections import defaultdict
 
+import swapper
 from django.conf import settings
 from django.core.cache import caches
 from django.core.paginator import Page as PaginatorPage
+from django.db.models import prefetch_related_objects
 from django.http import HttpResponse
 from sites_conformes.core.models import CatalogIndexPage
 from wagtail.blocks import StreamValue
@@ -66,6 +68,55 @@ def prefetch_stream_blocks(entries, field_name="hero"):
         values = block.bulk_to_python([raw["value"] for *_, raw in items])
         for (_, stream, i, raw), value in zip(items, values, strict=True):
             stream._bound_blocks[i] = StreamValue.StreamChild(block, value, id=raw.get("id"))
+
+
+# Ce qu'une carte ne montre pas : le contenu de la fiche (17 ko de JSON en moyenne sur
+# /inspirations/, lus, transférés et décodés pour chaque fiche à chaque rendu).
+CARD_DEFERRED_FIELDS = ("body", "header_cta_buttons")
+
+
+def posts(self):
+    """Les fiches du catalogue en une requête, sans leur contenu : celle de sites-conformes passe
+    par ``.specific()`` (une requête pour les types, une pour les fiches) alors qu'elle interroge
+    déjà le modèle des fiches, seul type permis sous un catalogue (``subpage_types``)."""
+    entry_model = swapper.load_model("sites_conformes_core", "ContentPage")
+    # Pendant le rendu du catalogue, les catégories des cartes sont reprises de celles déjà
+    # chargées pour les filtres (attach_categories) : pas de prefetch_related.
+    related = ("tags",) if self.__dict__.get("_attach_categories") else ("tags", "categories")
+    return (
+        entry_model.objects.child_of(self)
+        .live()
+        .defer(*CARD_DEFERRED_FIELDS)
+        .prefetch_related(*related)
+    )
+
+
+def attach_categories(entries, category_filters):
+    """Les catégories de chaque carte, prises parmi celles que les filtres ont déjà chargées
+    (``CategoryFilters.by_id``) : une requête sur la table de liaison, deux entiers par ligne, au
+    lieu d'une copie de chaque catégorie par fiche (une centaine d'objets sur /inspirations/).
+    Dans l'ordre des catégories (celui des filtres), comme le ferait prefetch_related."""
+    entries = list(entries)
+    if not entries:
+        return
+    through = type(entries[0]).categories.through
+    pairs = through.objects.filter(contentpage_id__in=[e.pk for e in entries]).values_list(
+        "contentpage_id", "category_id"
+    )
+    by_id = category_filters.by_id
+    rank = {pk: i for i, pk in enumerate(by_id)}
+    chosen = defaultdict(list)
+    for entry_id, category_id in pairs:
+        if category_id not in by_id:
+            # Une catégorie d'une autre langue : le chargement habituel.
+            prefetch_related_objects(entries, "categories")
+            return
+        chosen[entry_id].append(by_id[category_id])
+    for entry in entries:
+        categories = entry.categories.get_queryset()
+        categories._result_cache = sorted(chosen[entry.pk], key=lambda c: rank[c.pk])
+        categories._prefetch_done = True
+        entry.__dict__.setdefault("_prefetched_objects_cache", {})["categories"] = categories
 
 
 _upstream_get_context = CatalogIndexPage.get_context
@@ -98,13 +149,18 @@ def get_context(self, request, *args, **kwargs):
     # Le même queryset pour le contexte et chaque page.show_filters : évalué une seule fois.
     forget_request_tags(self)
     self._request_tags = _upstream_get_tags(self)
-    context = _upstream_get_context(self, request, *args, **kwargs)
+    self._attach_categories = True
+    try:
+        context = _upstream_get_context(self, request, *args, **kwargs)
+    finally:
+        self.__dict__.pop("_attach_categories", None)
     entries = context.get("entries")
     if not isinstance(entries, PaginatorPage):
         if "paginator" not in context:
             warn_once(
                 "CatalogIndexPage.get_context sans paginator : fiches laissées telles quelles."
             )
+            with_categories(entries, context)
             return context
         # Le paginateur de sites-conformes, sur les fiches déjà filtrées. get_page ramène une
         # page invalide (?page=abc) à la première et une page hors limites à la dernière.
@@ -116,7 +172,22 @@ def get_context(self, request, *args, **kwargs):
     except Exception:
         # Les en-têtes se chargeront fiche par fiche, comme sans ce regroupement.
         logger.exception("Regroupement des en-têtes des fiches du catalogue impossible")
+    with_categories(entries, context)
+    context["catalog_fragment"] = getattr(request, "catalog_fragment", False)
     return context
+
+
+def with_categories(entries, context):
+    if entries is None:
+        return
+    category_filters = context.get("category_filters")
+    try:
+        if category_filters is None:
+            raise LookupError("pas de CategoryFilters dans le contexte")
+        attach_categories(entries, category_filters)
+    except Exception:
+        logger.exception("Catégories des cartes reprises des filtres impossible")
+        prefetch_related_objects(list(entries), "categories")
 
 
 def forget_tags_after(page, response):
@@ -216,3 +287,8 @@ def patch_catalog_index_page():
     CatalogIndexPage.serve = serve
     CatalogIndexPage.serve_preview = serve_preview
     CatalogIndexPage.get_template = get_template
+    if swapper.load_model("sites_conformes_core", "ContentPage").__subclasses__():
+        # Une fiche d'un sous-type serait chargée sans ses champs propres : .specific() d'amont.
+        warn_once("Sous-types de ContentPage : fiches du catalogue chargées par sites-conformes.")
+    else:
+        CatalogIndexPage.posts = property(posts)
