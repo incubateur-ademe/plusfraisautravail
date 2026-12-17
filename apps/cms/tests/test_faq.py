@@ -88,6 +88,18 @@ def test_authors_hidden_unless_asked(question):
     )
 
 
+def test_form_order_puts_theme_before_authors():
+    headings = [p.heading or p.field_name for p in Question.panels]
+    assert headings == [
+        "question",
+        "answer",
+        "En savoir plus",
+        "Organisation",
+        "authors",
+        "show_authors",
+    ]
+
+
 @pytest.mark.django_db
 def test_date_defaults_to_today():
     assert Question(question="?", answer="").date == datetime.date.today()
