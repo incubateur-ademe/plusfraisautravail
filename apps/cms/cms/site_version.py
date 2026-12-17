@@ -40,7 +40,7 @@ def site_version() -> str:
 
 
 class SiteVersionMiddleware:
-    """Must come first in MIDDLEWARE, before PublicCacheMiddleware."""
+    """Right after ServerTimingMiddleware in MIDDLEWARE, before PublicCacheMiddleware."""
 
     def __init__(self, get_response):
         self.get_response = get_response

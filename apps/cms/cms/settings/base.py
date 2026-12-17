@@ -70,7 +70,10 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    # First: answers 304 to a revalidation before any other work (cms/site_version.py).
+    # Outermost: times everything below it (cms/server_timing.py).
+    "cms.server_timing.ServerTimingMiddleware",
+    # Right after the timer: answers 304 to a revalidation before any other
+    # work (cms/site_version.py).
     "cms.site_version.SiteVersionMiddleware",
     # Outside the session and CSRF middlewares, to see the cookies they set.
     "sites_conformes.core.middleware.PublicCacheMiddleware",
