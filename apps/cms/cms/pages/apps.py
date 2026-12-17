@@ -8,6 +8,9 @@ class PagesConfig(AppConfig):
     verbose_name = "Pages"
 
     def ready(self):
+        from cms.query_dedup import patch_repeated_queries
+
         from .catalog import patch_catalog_index_page
 
         patch_catalog_index_page()
+        patch_repeated_queries()
