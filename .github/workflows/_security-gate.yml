@@ -94,8 +94,11 @@ jobs:
             --base-manifest gate/base-manifest.toml --head-manifest gate/head-manifest.toml \
             --advisories gate/advisories.json --releases gate/releases.json > gate/result.json || true
           jq . gate/result.json
-          echo "eligible=$(jq -r .eligible gate/result.json)" >> "$GITHUB_OUTPUT"
-          echo "summary=$(jq -r '[.changed[] | "\(.name) \(.from) → \(.to)"] | join(", ")' gate/result.json)" >> "$GITHUB_OUTPUT"
+          # Built from the pull request's lock: one line, whitespace flattened,
+          # and written before `eligible`, which is only ever true or false.
+          echo "summary=$(jq -r '[.changed[] | "\(.name) \(.from) → \(.to)"] | join(", ") | gsub("\\s+"; " ")' gate/result.json)" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r .eligible gate/result.json)" = true ]; then eligible=true; else eligible=false; fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
 
       - name: Comment
         if: ${{ steps.who.outputs.relevant }}

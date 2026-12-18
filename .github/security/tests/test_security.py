@@ -654,6 +654,15 @@ class UvAdapterTest(unittest.TestCase):
             ["uv", "lock", "--upgrade-package", "wagtail==8.1.1"],
         )
 
+    def test_lock_with_unexpected_names_is_refused(self):
+        for name, version in (("evil\\neligible=true", "1.0"), ("ok", "1.0\\nx=y"), ("a b", "1.0")):
+            text = f'version = 1\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+            with self.assertRaises(ValueError):
+                s.UvPyPI.read_lock(text)
+
+    def test_version_with_a_trailing_newline_is_not_a_version(self):
+        self.assertIsNone(s.Version.parse("8.1.1\nx"))
+
     def test_lock_with_two_versions_of_one_package(self):
         text = "\n".join(
             [

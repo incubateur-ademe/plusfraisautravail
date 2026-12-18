@@ -34,7 +34,7 @@ from datetime import UTC, datetime, timedelta
 
 # ── versions ────────────────────────────────────────────────────────────────
 
-_VERSION = re.compile(r"^v?(\d+(?:\.\d+)*)((?:a|b|rc|\.?dev|\.?post)\d*)*$", re.IGNORECASE)
+_VERSION = re.compile(r"v?(\d+(?:\.\d+)*)((?:a|b|rc|\.?dev|\.?post)\d*)*", re.IGNORECASE)
 
 
 @dataclass(frozen=True, order=True)
@@ -49,7 +49,9 @@ class Version:
     @classmethod
     def parse(cls, text: str) -> Version | None:
         text = text.strip()
-        m = _VERSION.match(text)
+        # fullmatch, not match: "$" would accept a trailing newline, and these
+        # strings reach branch names and workflow outputs.
+        m = _VERSION.fullmatch(text)
         if not m:
             return None
         release = tuple(int(p) for p in m.group(1).split("."))
@@ -291,6 +293,10 @@ def affecting(advisories: list[Advisory], lock: dict[str, list[str]]) -> list[tu
 # ── ecosystem adapter: uv + PyPI ────────────────────────────────────────────
 
 
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
+_SAFE = re.compile(r"[A-Za-z0-9.+!_-]{1,64}")
+
+
 def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -317,6 +323,12 @@ class UvPyPI:
         data = tomllib.loads(text)
         out: dict[str, dict[str, dict]] = {}
         for p in data.get("package", []):
+            # The lock of a pull request is untrusted: its names and versions
+            # end up in comments, outputs and branch names.
+            if not _NAME.fullmatch(p.get("name", "")) or not _SAFE.fullmatch(p.get("version", "0")):
+                raise ValueError(
+                    f"unexpected package entry in the lock: {p.get('name')!r} {p.get('version')!r}"
+                )
             out.setdefault(_norm(p["name"]), {})[p.get("version", "")] = {
                 "source": p.get("source", {}),
                 "wheels": bool(p.get("wheels")),
