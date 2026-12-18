@@ -15,6 +15,17 @@
         "type": "django-release-notes",
         "repository": "django/django",
         "series": 3
+      },
+      "signatures": {
+        "$comment": "Each release's checksum file, PGP-signed by a Django release manager. Every file the lock pins must be listed in it with the same sha256. The keys come from the release managers' GitHub accounts; together they signed all 66 releases of 2025-2026. A new release manager makes the fix go to a human until their key is added here and to the keyring.",
+        "type": "django-checksums",
+        "url": "https://media.djangoproject.com/pgp/Django-{version}.checksum.txt",
+        "keyring": ".github/security/keys/django.asc",
+        "fingerprints": [
+          "53D46942E006A2A3EEDC8BC8131403F4D16D8DC7",
+          "5B5B1BA10D85AC7C5C76E38F2EE82A8D9470983E",
+          "EB1B380D8AC52D002BACD3323955B19851EA96EF"
+        ]
       }
     },
     "wagtail": {
@@ -46,9 +57,15 @@
     "interval_minutes": 2
   },
   "gate": {
-    "$comment": "auto_merge false (phase 1): the gate says a pull request is ready and a human merges it. true (phase 2): the gate merges it. preview false: no preview nor window before that, only the CI and production on main; production is smoke-tested after the rollout.",
+    "$comment": "auto_merge false (phase 1): the gate says a pull request is ready and a human merges it. true (phase 2): the gate merges it, unless an open issue labelled pause_label, pauses every automatic merge. preview false: no preview nor window before that, only the CI and production on main; production is smoke-tested after the rollout.",
     "auto_merge": true,
     "preview": false,
+    "soak_minutes": {
+      "$comment": "Minutes after a release's upload before the gate merges its fix. Django's checksums are signed (trusted.django.signatures); Wagtail's are not, so its fixes wait an hour: a hijacked release is usually pulled from PyPI within hours.",
+      "django": 0,
+      "wagtail": 60
+    },
+    "pause_label": "sécurité-pause",
     "ci_check": "✅ CI",
     "ci_timeout_minutes": 45,
     "deploy_wait_minutes": 30,

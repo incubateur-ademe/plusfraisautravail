@@ -48,6 +48,7 @@ jobs:
     outputs:
       eligible: ${{ steps.decide.outputs.eligible }}
       summary: ${{ steps.decide.outputs.summary }}
+      merge_after: ${{ steps.decide.outputs.merge_after }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -103,6 +104,34 @@ jobs:
           cp "$lock" gate/base.lock
           cp "$manifest" gate/base-manifest.toml
 
+      # Django's maintainers sign each release's checksums with their own key:
+      # a second account to take over besides PyPI's. gpgv writes out only the
+      # text it verified, which is all security.py reads; the key that signed
+      # it must be one of those pinned in security.json.
+      - name: Verify the maintainers' signed checksums
+        if: ${{ steps.who.outputs.relevant }}
+        run: |
+          set -euo pipefail
+          mkdir -p gate/signed
+          $SEC signatures --base-lock gate/base.lock --head-lock gate/head.lock > gate/signatures.json
+          jq -c '.[]' gate/signatures.json | while read -r sig; do
+            pkg=$(jq -r .package <<< "$sig")
+            url=$(jq -r .url <<< "$sig")
+            keyring=$(jq -r --arg p "$pkg" '.trusted[$p].signatures.keyring' .github/security.json)
+            gpg --dearmor < "$keyring" > "$RUNNER_TEMP/keyring.gpg"
+            if curl -sSfL --max-time 30 -o "$RUNNER_TEMP/checksums.asc" "$url" &&
+              gpgv --keyring "$RUNNER_TEMP/keyring.gpg" --status-fd 3 --output "gate/signed/$pkg.txt" \
+                "$RUNNER_TEMP/checksums.asc" 3> "$RUNNER_TEMP/status" 2> /dev/null &&
+              # One good signature, by a key neither expired nor revoked.
+              ! grep -qE '^\[GNUPG:\] (BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG) ' "$RUNNER_TEMP/status" &&
+              [ "$(grep -c '^\[GNUPG:\] VALIDSIG ' "$RUNNER_TEMP/status")" = 1 ]; then
+              awk '$2 == "VALIDSIG" { print $NF }' "$RUNNER_TEMP/status" > "gate/signed/$pkg.fpr"
+            else
+              rm -f "gate/signed/$pkg.txt" "gate/signed/$pkg.fpr"
+              echo "::warning::No valid signature of $url"
+            fi
+          done
+
       - name: Decide
         id: decide
         if: ${{ steps.who.outputs.relevant }}
@@ -113,8 +142,11 @@ jobs:
           $SEC eligibility --files gate/files.txt --base-lock gate/base.lock --head-lock gate/head.lock \
             --base-manifest gate/base-manifest.toml --head-manifest gate/head-manifest.toml \
             --advisories gate/advisories.json --releases gate/releases.json --commits gate/commits.json \
-            --author "$(jq -r .authors.renovate .github/security.json)" ${APP_LOGIN:+--author "$APP_LOGIN"} > gate/result.json || true
+            --author "$(jq -r .authors.renovate .github/security.json)" ${APP_LOGIN:+--author "$APP_LOGIN"} \
+            --signed-dir gate/signed > gate/result.json || true
           jq . gate/result.json
+          # An ISO time written by security.py, or empty.
+          echo "merge_after=$(jq -r '.merge_after // empty | select(test("^[0-9T:Z-]+$"))' gate/result.json)" >> "$GITHUB_OUTPUT"
           # Built from the pull request's lock: one line, whitespace flattened,
           # and written before `eligible`, which is only ever true or false.
           echo "summary=$(jq -r '[.changed[] | "\(.name) \(.from) → \(.to)"] | join(", ") | gsub("\\s+"; " ")' gate/result.json)" >> "$GITHUB_OUTPUT"
@@ -159,6 +191,14 @@ jobs:
             fi
           fi
 
+      # The inputs of the decision, for the re-check just before the merge.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.decide.outputs.eligible == 'true' }}
+        with:
+          name: gate
+          path: gate/
+          retention-days: 1
+
       - name: Say so when the gate failed
         if: ${{ failure() }}
         run: |
@@ -170,7 +210,8 @@ jobs:
     if: ${{ needs.eligibility.outputs.eligible == 'true' && vars.SECURITY_APP_CLIENT_ID != '' }}
     runs-on: ubuntu-latest
     # CI, the deployment in progress, the preview and the window, each bounded.
-    timeout-minutes: 150
+    # Plus the soak (gate.soak_minutes), counted from the release's upload.
+    timeout-minutes: 240
     permissions:
       contents: read
       checks: read
@@ -183,6 +224,8 @@ jobs:
       SUMMARY: ${{ needs.eligibility.outputs.summary }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       PR_URL: ${{ github.server_url }}/${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+      MERGE_AFTER: ${{ needs.eligibility.outputs.merge_after }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,6 +239,17 @@ jobs:
       - name: Mode
         id: mode
         run: echo "preview=$(jq -r 'if .gate.preview == false then false else true end' .github/security.json)" >> "$GITHUB_OUTPUT"
+
+      # Without a preview window, the only warning before an automatic merge.
+      - name: Warn
+        if: ${{ steps.mode.outputs.preview != 'true' }}
+        run: |
+          set -euo pipefail
+          [ "$(jq -r .gate.auto_merge .github/security.json)" = true ] || exit 0
+          pause=$(jq -r .gate.pause_label .github/security.json)
+          .github/security/notify.sh "🛡️ Correctif $SUMMARY (PR #$PR) éligible : fusion automatique une fois la CI verte${MERGE_AFTER:+, pas avant $MERGE_AFTER UTC}.
+          Pour l’empêcher : « Cancel workflow » sur $RUN
+          Pour suspendre toutes les fusions automatiques : une issue ouverte avec le label « $pause »."
 
       # The required check of main's ruleset, on this exact commit. A failure
       # is not worked around: a vulnerability in another package (Trivy) blocks
@@ -330,6 +384,54 @@ jobs:
             [ "$i" = $((minutes / interval)) ] || sleep $((interval * 60))
           done
 
+      - name: Soak
+        if: ${{ env.MERGE_AFTER != '' }}
+        run: |
+          set -euo pipefail
+          wait=$(( $(date -u -d "$MERGE_AFTER" +%s) - $(date -u +%s) ))
+          if [ "$wait" -gt 0 ]; then
+            echo "Soak: $wait s, until $MERGE_AFTER"
+            sleep "$wait"
+          fi
+
+      # The decision was made up to hours ago: the release may have been
+      # yanked, an advisory may have appeared, or main's lock may have moved
+      # (the merge would then combine two locks the gate never judged).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gate
+          path: gate
+
+      - name: Re-check just before the merge
+        run: |
+          set -euo pipefail
+          lock=$(jq -r .ecosystem.lock .github/security.json)
+          manifest=$(jq -r .ecosystem.manifest .github/security.json)
+          why=""
+          # The files themselves, not the compare API (300 files at most, and a
+          # pipe whose failure would read as "unchanged"): any error stops here.
+          raw() { gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=main" -H "Accept: application/vnd.github.raw"; }
+          raw "$lock" > "$RUNNER_TEMP/main.lock"
+          raw "$manifest" > "$RUNNER_TEMP/main-manifest.toml"
+          if ! cmp -s "$RUNNER_TEMP/main.lock" gate/base.lock || ! cmp -s "$RUNNER_TEMP/main-manifest.toml" gate/base-manifest.toml; then
+            why="le lock ou le manifeste ont changé sur main depuis la décision"
+          else
+            $SEC advisories --lock gate/base.lock --lock gate/head.lock > gate/advisories.json
+            $SEC release-info --base-lock gate/base.lock --head-lock gate/head.lock > gate/releases.json
+            if ! $SEC eligibility --files gate/files.txt --base-lock gate/base.lock --head-lock gate/head.lock \
+              --base-manifest gate/base-manifest.toml --head-manifest gate/head-manifest.toml \
+              --advisories gate/advisories.json --releases gate/releases.json --commits gate/commits.json \
+              --author "$(jq -r .authors.renovate .github/security.json)" ${APP_LOGIN:+--author "$APP_LOGIN"} \
+              --signed-dir gate/signed > gate/recheck.json; then
+              why="plus éligible : $(jq -r '.reasons | join(" ; ")' gate/recheck.json)"
+            fi
+          fi
+          if [ -n "$why" ]; then
+            .github/security/pr-comment.sh "$PR" "🛡️ Éligible au départ, mais $why : revue humaine. $RUN"
+            .github/security/notify.sh "⛔ Correctif $SUMMARY (PR #$PR) arrêté avant la fusion : $why. $PR_URL"
+            exit 1
+          fi
+
       - name: Ready (phase 1)
         env:
           CHECKED: ${{ steps.mode.outputs.preview == 'true' && ', preview sans erreur pendant la fenêtre' || '' }}
@@ -360,6 +462,17 @@ jobs:
         run: |
           set -euo pipefail
           [ "$(jq -r .gate.auto_merge .github/security.json)" = true ] || exit 0
+          # The kill switch, read now: an open issue with the pause label. Only
+          # people with triage rights can label an issue (no issue form sets
+          # labels here), and a label can only hold merges back.
+          pause=$(jq -r .gate.pause_label .github/security.json)
+          paused=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" -X GET -f labels="$pause" \
+            --jq '[.[] | select(.pull_request == null)] | length')
+          if [ "$paused" != 0 ]; then
+            .github/security/pr-comment.sh "$PR" "🛡️ Prête, mais les fusions automatiques sont suspendues (issue « $pause » ouverte) : fusion humaine. $RUN"
+            .github/security/notify.sh "⏸️ Correctif $SUMMARY prêt, fusion automatique suspendue (issue « $pause ») : $PR_URL"
+            exit 0
+          fi
           GH_TOKEN=$APP_TOKEN gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"
           .github/security/pr-comment.sh "$PR" "🛡️ Fusionnée automatiquement $AFTER (commit \`${HEAD_SHA::12}\`). $RUN"
           .github/security/notify.sh "🚀 Correctif $SUMMARY fusionné, déploiement en cours : $PR_URL"
