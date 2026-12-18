@@ -32,10 +32,9 @@ export default defineConfig(base, {
   projects: [{ name: 'chromium', use: { browserCoverage: true } }],
   webServer: [
     {
-      command: `python3 -m http.server ${port} --bind 127.0.0.1 --directory .cache/storybook`,
+      command: `node serve-static.mjs .cache/storybook ${port}`,
       url: `http://127.0.0.1:${port}/autodiag/index.json`,
       reuseExistingServer: !isCI,
-      stderr: 'ignore', // the access log of http.server
     },
     // The built autodiag app, for its journeys (spa/autodiag.spec.ts).
     // Skipped by `just e2e-spa-update-snapshots`: in Docker, Vite would load the
