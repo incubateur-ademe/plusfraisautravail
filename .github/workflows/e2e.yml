@@ -139,7 +139,7 @@ jobs:
     # screenshots: same fonts, same rendering. Keep its tag equal to the
     # @playwright/test version (pinned exactly, so Renovate bumps both in one PR).
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
     outputs:
       coverage: ${{ steps.coverage.outputs.lines }}
     env:
