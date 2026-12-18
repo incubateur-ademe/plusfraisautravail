@@ -135,6 +135,8 @@ just bootstrap-environments   # cms / autodiag / alert-widget / climadiag / tofu
 
 GitHub only holds the Scaleway key: `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_DEFAULT_PROJECT_ID`, `SCW_DEFAULT_ORGANIZATION_ID`, at repository level and in each environment (restricted to `main`). Not secret, as repository variables: `SENTRY_DSN`, `POSTHOG_KEY`, and `CMS_BASE_URL` while testing before a DNS cutover.
 
+`SECURITY_WEBHOOK_URL`, repository secret: the URL of a Discord webhook (channel settings → Integrations → Webhooks). A failed CMS deploy posts there. Without it, nothing is sent and nothing fails.
+
 **On a repository set up before Secret Manager**, create the passphrase (`just state-passphrase`) and the ten secrets (2.3) before merging. GitHub does not give a secret back: take the values from where they came from (Scaleway console, Météo-France, RTE, PlusFraîcheMaVille and Notion accounts). Give the Scaleway key of the CI the two Secret Manager permission sets (section 1). Until the first apply from CI is over, `just bastion-up` fails ("Moved resource instances excluded by targeting"). That apply also writes the state encrypted, even if it changes nothing else: from then on a local checkout from before the encryption can no longer read it. A state still in clear is refused (`enforced = true` in `infra/envs/prod/backend.tf`): to encrypt an existing one, add a `fallback` to an `unencrypted` method for the time of one apply.
 
 The first apply replaces the Django key by the generated one: every admin is logged out once, and pending signed links stop working. After that apply, the GitHub secrets of the table in 2.3 and `DJANGO_SECRET_KEY` are no longer read and can be deleted, at repository level and in the `tofu-apply` and `cms` environments.
@@ -153,6 +155,15 @@ The next push to `main` deploys what it touches. Progress: <https://github.com/i
 | Push to `main` touching `apps/climadiag/**` | 🚀 Production lints, builds (SPA + embed) and `aws s3 sync`s to `pfat-climadiag`. |
 | PR touching `infra/**` | 💣 Pull request runs `tofu plan`. |
 | Push to `main` touching `infra/**` | 🚀 Production runs `tofu apply` against prod. The deployment shows up in the `tofu-apply` GitHub Environment. |
+
+A CMS deploy runs, in order:
+
+1. **A manual backup of the database** (`.github/scripts/scw-db-backup.sh`, `just db-backup` by hand), kept 14 days. The automatic ones are daily: this one is the state just before the migrations. If it fails, nothing is deployed.
+2. **The migrations**, in the private `cms-manage` container, with the new image. If one fails, the current CMS stays in place.
+3. **The rollout**, which waits until `/healthz/` answers the new build.
+4. **Smoke tests through the public hostname** (`.github/security/smoke.sh`, `just smoke`): home, a random page of the sitemap, the admin login form, a 404, and no Django error page. Pages and markers are in `.github/security.json`.
+
+A failed step posts to Discord (`SECURITY_WEBHOOK_URL`).
 
 The containers have `image` under `lifecycle { ignore_changes = [image] }` so `tofu apply` won't fight the deploy workflow - image rollouts go through `cms.yml`, infra changes go through Tofu, neither steps on the other.
 
@@ -263,7 +274,18 @@ The SPAs must be built with their default sub-path base (`/autodiag/` etc.), not
 
 ---
 
-## 7. Troubleshooting
+## 7. Rolling back the CMS
+
+**Without migrations** (the usual case, and always the case for an automatic security fix): revert the commit with a pull request (`git revert`): its merge deploys the previous code. 🚀 Production cannot be run on an older commit: the `cms` environment only accepts `main`, and a run of `main` deploys its latest commit.
+
+**With migrations**, a code revert is not enough: the old code meets the new schema. Two ways:
+
+- **Fix forward** (preferred): a new pull request that corrects the migration or the code. Going back to the previous version also brings back the vulnerability it fixed, if it was a security fix.
+- **Restore the backup taken before the deploy** (Scaleway console → Databases → `cms-prod` → Backups, named `before-deploy-sha-<commit>`), then deploy the previous commit. Every edit made since that deploy is lost. Restore into a new database first to check it when there is time.
+
+---
+
+## 8. Troubleshooting
 
 **"image not found" on the first `tofu apply`.**
 The containers are created with `pfat/cms:latest`: push it first (2.4).

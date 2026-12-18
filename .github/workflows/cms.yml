@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
@@ -78,7 +78,7 @@ jobs:
     outputs:
       coverage: ${{ steps.coverage.outputs.total }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
@@ -133,7 +133,7 @@ jobs:
       cms_image_trivy: ${{ steps.cms_scan.outputs.summary }}
       e2e_dump_image_trivy: ${{ steps.e2e_dump_scan.outputs.summary }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -217,9 +217,20 @@ jobs:
       name: cms
       url: ${{ vars.CMS_URL }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/scripts
+          # Cone mode also brings the files directly under .github: security.json.
+          sparse-checkout: |
+            .github/scripts
+            .github/security
+      # The automatic backups are daily: this one is the state just before the
+      # migrations, to restore if one goes wrong (DEPLOY.md, Rolling back). No
+      # backup, no deploy. It expires after 14 days.
+      - name: Back the database up
+        env:
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+        run: .github/scripts/scw-db-backup.sh cms-prod cms "before-deploy-sha-${GITHUB_SHA::12}" # module.cms_db, infra/envs/prod
+
       # Before the CMS rollout: the new code never runs on an unmigrated
       # database, and a failed migration leaves the current CMS in place.
       # Same image as the CMS, so migrate runs the code being deployed. The
@@ -243,6 +254,13 @@ jobs:
           .github/scripts/scw-container.sh redeploy cms-prod "$IMAGE" # module.cms, infra/envs/prod
           .github/scripts/scw-container.sh serving cms-prod "$BUILD"
 
+      # Through the public hostname (the Scalingo proxy), so the whole chain is
+      # tested, on pages /healthz/ does not reach: templates, admin, 404.
+      - name: Smoke-test production
+        env:
+          BUILD: sha-${{ github.sha }}
+        run: .github/security/smoke.sh "$(jq -r .production.url .github/security.json)" "$BUILD"
+
       # Not run here: e2e-dump.yml calls it every night. The dump itself
       # refuses to upload if rules.sql misses a column of the schema.
       - name: Roll the e2e dump container out to this commit's image
@@ -252,3 +270,13 @@ jobs:
           SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
           IMAGE: ${{ needs.build.outputs.e2e_dump_image }}
         run: .github/scripts/scw-container.sh redeploy e2e-dump-prod "$IMAGE" # module.e2e_dump, infra/envs/prod
+
+      # Any failed step above: no backup, a failed migration or rollout, or
+      # smoke tests that fail on the new build.
+      - name: Say so on Discord when the deployment failed
+        if: ${{ failure() }}
+        env:
+          SECURITY_WEBHOOK_URL: ${{ secrets.SECURITY_WEBHOOK_URL }}
+        run: >-
+          .github/security/notify.sh "🚨 Déploiement du CMS en échec, commit \`${GITHUB_SHA::12}\` :
+          $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
