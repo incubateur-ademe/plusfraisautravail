@@ -81,9 +81,16 @@ class ContentPage(FaqSeoMixin, AbstractContentPage):
         " la date de la dernière publication est utilisée par défaut.",
     )
     show_update_date = models.BooleanField("Afficher la date de mise à jour", default=True)
+    show_sidemenu = models.BooleanField(
+        "Afficher le menu de navigation dans la page",
+        default=False,
+        help_text="Menu latéral listant les titres de niveau 2 (H2) du corps de la page,"
+        " pour y accéder directement. Utile pour les pages longues.",
+    )
 
     content_panels = AbstractContentPage.content_panels + [
         FieldPanel("tags"),
+        FieldPanel("show_sidemenu"),
         FieldPanel("show_update_date"),
         FieldPanel("last_update_date"),
     ]

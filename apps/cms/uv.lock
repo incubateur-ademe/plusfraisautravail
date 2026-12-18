@@ -2499,7 +2499,7 @@ django = [
 [[package]]
 name = "sites-conformes"
 version = "4.5.0rc1"
-source = { url = "https://github.com/fabienheureux/sites-conformes/archive/214dbe5cc601818be073c3eea5697c4687a267ac.tar.gz" }
+source = { url = "https://github.com/fabienheureux/sites-conformes/archive/36e2918cac4d697820e55675464a43be390c4128.tar.gz" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "boto3" },
@@ -2535,7 +2535,7 @@ dependencies = [
     { name = "wand" },
     { name = "whitenoise", extra = ["brotli"] },
 ]
-sdist = { hash = "sha256:9bd50a50c36186b5110c5cbc752be24e2d393529b9a1ee43657ce63a0caf8413" }
+sdist = { hash = "sha256:fbd9d24f5f768e0e025c64446439b5f7ca3d5d065d6992fdcfee89b00661b300" }
 
 [package.metadata]
 requires-dist = [
@@ -2594,6 +2594,7 @@ dependencies = [
     { name = "sites-conformes-posthog" },
     { name = "sites-conformes-rgaa" },
     { name = "wagtail-block-clipboard" },
+    { name = "wagtail-block-dnd" },
     { name = "wagtail-in-a-tree" },
     { name = "wagtail-notion-form" },
     { name = "whitenoise" },
@@ -2625,13 +2626,14 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7" },
     { name = "sentry-sdk", extras = ["django"], specifier = ">=2.35" },
-    { name = "sites-conformes", url = "https://github.com/fabienheureux/sites-conformes/archive/214dbe5cc601818be073c3eea5697c4687a267ac.tar.gz" },
+    { name = "sites-conformes", url = "https://github.com/fabienheureux/sites-conformes/archive/36e2918cac4d697820e55675464a43be390c4128.tar.gz" },
     { name = "sites-conformes-faq", editable = "../../packages/sites-conformes-faq" },
     { name = "sites-conformes-footer-partners", editable = "../../packages/sites-conformes-footer-partners" },
     { name = "sites-conformes-header-logo", editable = "../../packages/sites-conformes-header-logo" },
     { name = "sites-conformes-posthog", editable = "../../packages/sites-conformes-posthog" },
     { name = "sites-conformes-rgaa", specifier = ">=0.2.0" },
     { name = "wagtail-block-clipboard", specifier = ">=0.1.0" },
+    { name = "wagtail-block-dnd", specifier = ">=0.1.2" },
     { name = "wagtail-in-a-tree", specifier = ">=0.1.0" },
     { name = "wagtail-notion-form", editable = "../../packages/wagtail-notion-form" },
     { name = "whitenoise", specifier = ">=6.8" },
@@ -2910,6 +2912,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/0a/46/21efd2e2a4818d9de87d3451698020c7b88f632a17a7cd9577f3d8117f9e/wagtail_block_clipboard-0.1.0.tar.gz", hash = "sha256:3299e64dcffa19bb9f8af27e8dedeefde3dea9e881984b2a03ea1a7597449328", size = 12185, upload-time = "2026-11-20T14:04:41.796Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6f/db/a815c3dc1739a42f73801144b3fdef6bf20926c3ca5fd9842c29b00cc898/wagtail_block_clipboard-0.1.0-py3-none-any.whl", hash = "sha256:a5674741ed1c73b9ef5fef7df1a3b4b6b7d49b601547711741fbdd8ac553d8b1", size = 15886, upload-time = "2026-11-20T14:04:40.456Z" },
+]
+
+[[package]]
+name = "wagtail-block-dnd"
+version = "0.1.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "wagtail" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/37/3b/40fcd0f94d78239c904d40508d26438aed5dabdaae12c9b4461a743d529a/wagtail_block_dnd-0.1.2.tar.gz", hash = "sha256:00bb0bf2bbcb7a91d1ac3d579af33c4c71573e69e4734bb52160dcdf798b1f86", size = 11437, upload-time = "2026-12-17T14:14:47.859Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/1b/d3f9ee26dd13520ec6548c469a69adfdbd4b80965d80251ebbb4abf3a1a8/wagtail_block_dnd-0.1.2-py3-none-any.whl", hash = "sha256:412da081b96316f91bd00a6bd1ef5a7b560f7660b086d0ca00fddcc650b24f47", size = 12753, upload-time = "2026-12-17T14:14:46.785Z" },
 ]
 
 [[package]]
