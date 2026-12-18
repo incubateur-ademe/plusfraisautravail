@@ -11,7 +11,36 @@
   {{ block.super }}
   {% if page.show_sidemenu %}
     {# The blocks' own fr-container would add its padding to the column gutter. #}
-    <style>.pfat-sidemenu-layout .fr-col-md-8 .fr-container { padding-left: 0; padding-right: 0; }</style>
+    {# Full-width background blocks bleed out of the main column: from the menu's separator #}
+    {# (from the screen's edge when the menu is above the content) to the right edge of the #}
+    {# screen, their content staying aligned on the column. Towards the screen's edge, the #}
+    {# bleed is the page's fr-container padding and, past its 78rem, the margin around it #}
+    {# (the row's negative margin already cancels the gutter); towards the menu, the two #}
+    {# gutters and the menu's 2rem right padding (DSFR, md and up), in front of which the #}
+    {# separator is drawn. .pfat-sidemenu-clip cuts what goes past the screen (the #}
+    {# scrollbar counts in 100vw). #}
+    <style>
+      .pfat-sidemenu-clip { overflow-x: clip; }
+      .pfat-sidemenu-layout { --pfat-gutter: .5rem; --pfat-pad: 1rem; }
+      .pfat-sidemenu-layout .fr-col-md-8 .fr-container { padding-left: 0; padding-right: 0; }
+      .pfat-sidemenu-layout {
+        --pfat-bleed-right: calc(max(0px, (100vw - 78rem) / 2) + var(--pfat-pad));
+        --pfat-bleed-left: var(--pfat-pad);
+      }
+      .pfat-sidemenu-layout .fr-col-md-8 > .cmsfr-block-full-width-background,
+      .pfat-sidemenu-layout .fr-col-md-8 > .cmsfr-block-full-width-background-with-sidemenu {
+        margin-left: calc(-1 * var(--pfat-bleed-left));
+        margin-right: calc(-1 * var(--pfat-bleed-right));
+        padding-left: var(--pfat-bleed-left);
+        padding-right: var(--pfat-bleed-right);
+      }
+      @media (min-width: 48em) {
+        .pfat-sidemenu-layout { --pfat-bleed-left: calc(2 * var(--pfat-gutter) + 2rem); }
+      }
+      @media (min-width: 62em) {
+        .pfat-sidemenu-layout { --pfat-gutter: .75rem; --pfat-pad: 1.5rem; }
+      }
+    </style>
   {% endif %}
 {% endblock extra_css %}
 
@@ -69,30 +98,33 @@
   {% if sidemenu.items %}
     {# Same layout as upstream's fullwidthbackgroundwithsidemenu block: the blocks keep their #}
     {# own fr-container, nested in the main column. #}
-    <div class="fr-container pfat-sidemenu-layout">
-      <div class="fr-grid-row fr-grid-row--gutters">
-        <div class="fr-col-12 fr-col-md-4">
-          <nav class="fr-sidemenu fr-sidemenu--sticky" aria-labelledby="pfat-sidemenu-title">
-            <div class="fr-sidemenu__inner">
-              <button class="fr-sidemenu__btn"
-                      type="button"
-                      hidden
-                      aria-controls="pfat-sidemenu-wrapper"
-                      aria-expanded="false">Dans cette page</button>
-              <div class="fr-collapse" id="pfat-sidemenu-wrapper">
-                <div class="fr-sidemenu__title" id="pfat-sidemenu-title">Dans cette page</div>
-                <ul class="fr-sidemenu__list">
-                  {% for item in sidemenu.items %}
-                    <li class="fr-sidemenu__item">
-                      <a class="fr-sidemenu__link" href="#{{ item.id }}" target="_self">{{ item.text }}</a>
-                    </li>
-                  {% endfor %}
-                </ul>
+    {# sticky-full-height: the separator runs down the whole column, not only along the menu. #}
+    <div class="pfat-sidemenu-clip">
+      <div class="fr-container pfat-sidemenu-layout">
+        <div class="fr-grid-row fr-grid-row--gutters">
+          <div class="fr-col-12 fr-col-md-4">
+            <nav class="fr-sidemenu fr-sidemenu--sticky-full-height" aria-labelledby="pfat-sidemenu-title">
+              <div class="fr-sidemenu__inner">
+                <button class="fr-sidemenu__btn"
+                        type="button"
+                        hidden
+                        aria-controls="pfat-sidemenu-wrapper"
+                        aria-expanded="false">Dans cette page</button>
+                <div class="fr-collapse" id="pfat-sidemenu-wrapper">
+                  <div class="fr-sidemenu__title" id="pfat-sidemenu-title">Dans cette page</div>
+                  <ul class="fr-sidemenu__list">
+                    {% for item in sidemenu.items %}
+                      <li class="fr-sidemenu__item">
+                        <a class="fr-sidemenu__link" href="#{{ item.id }}" target="_self">{{ item.text }}</a>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </div>
               </div>
-            </div>
-          </nav>
+            </nav>
+          </div>
+          <div class="fr-col-12 fr-col-md-8">{{ sidemenu.body }}</div>
         </div>
-        <div class="fr-col-12 fr-col-md-8">{{ sidemenu.body }}</div>
       </div>
     </div>
   {% else %}
