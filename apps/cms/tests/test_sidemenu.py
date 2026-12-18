@@ -3,9 +3,11 @@ each pointing at an anchor that exists once on the page."""
 
 import re
 from collections import Counter
+from unittest import mock
 
 import pytest
 from bs4 import BeautifulSoup
+from wagtail import rich_text
 from wagtail.models import Site
 
 from cms.pages.models import ContentPage
@@ -117,3 +119,44 @@ def test_anchor_h2s_only_touches_h2_start_tags():
 def test_anchor_h2s_avoids_page_level_ids():
     _, items = anchor_h2s("<h2>Content</h2><h2>Footer</h2>")
     assert [i["id"] for i in items] == ["content-2", "footer-2"]
+
+
+def test_anchor_h2s_unclosed_h2_ends_like_in_browsers():
+    # An H2 left open ends with the element around it, or at the next heading.
+    out, items = anchor_h2s(
+        "<div><h2>Ouvert</div><p>bla</p><h2>Deux<h3>Trois</h3><h2><b>Quatre</h2>"
+    )
+    assert items == [
+        {"id": "ouvert", "text": "Ouvert"},
+        {"id": "deux", "text": "Deux"},
+        {"id": "quatre", "text": "Quatre"},
+    ]
+    assert out.count(" id=") == 3
+
+
+def test_anchor_h2s_replaces_empty_ids():
+    out, items = anchor_h2s('<h2 id="" class="x">Vide</h2><h2 class=y id>Sans valeur</h2>')
+    assert [i["id"] for i in items] == ["vide", "sans-valeur"]
+    assert out == '<h2 id="vide" class="x">Vide</h2><h2 id="sans-valeur" class=y>Sans valeur</h2>'
+
+
+def test_anchor_h2s_many_h2s():
+    html = "\n".join(f"<h2>Titre {n}</h2><p>texte</p>" for n in range(500))
+    out, items = anchor_h2s(html)
+    assert [i["id"] for i in items] == [f"titre-{n}" for n in range(500)]
+    assert re.sub(r' id="[^"]+"', "", out) == html
+
+
+@pytest.mark.parametrize("body", [[("paragraph", "<p>Seul</p>")], BODY])
+def test_on_renders_body_once(client, body):
+    # The body's rich text is expanded as many times with the menu as without.
+    counts = []
+    for show in (False, True):
+        page = make_page(show, body=body)
+        with mock.patch.object(
+            rich_text, "expand_db_html", wraps=rich_text.expand_db_html
+        ) as expand:
+            assert client.get(page.url).status_code == 200
+        counts.append(expand.call_count)
+        page.delete()
+    assert counts[0] == counts[1] > 0
