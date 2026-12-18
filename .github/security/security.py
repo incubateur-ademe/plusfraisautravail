@@ -99,6 +99,8 @@ class Advisory:
     # The first fixed release of each series.
     fixed: list[str]
     published: str = ""
+    # Other ids of the same vulnerability (OSV's aliases: CVE, GHSA, PYSEC).
+    aliases: list[str] = field(default_factory=list)
 
     def affects(self, version: str) -> bool:
         v = Version.parse(version)
@@ -268,6 +270,7 @@ def advisories_from_osv(vulns: list[dict]) -> list[Advisory]:
                     affected=affected,
                     fixed=fixed,
                     published=vuln.get("published", ""),
+                    aliases=list(vuln.get("aliases") or []),
                 )
             )
     return out
@@ -306,6 +309,7 @@ class Release:
     uploaded: str  # ISO 8601, earliest file
     has_wheel: bool
     wheel_url: str | None
+    files: list[str] = field(default_factory=list)  # "sha256:<digest> <url>" of every file
 
 
 class UvPyPI:
@@ -332,8 +336,27 @@ class UvPyPI:
             out.setdefault(_norm(p["name"]), {})[p.get("version", "")] = {
                 "source": p.get("source", {}),
                 "wheels": bool(p.get("wheels")),
+                "entry": p,
             }
         return out
+
+    @staticmethod
+    def header(text: str) -> dict:
+        """Everything of the lock but its packages: options, manifest, markers."""
+        return {k: v for k, v in tomllib.loads(text).items() if k != "package"}
+
+    @staticmethod
+    def hashes(entry: dict) -> set[str]:
+        """The sha256 of the files a lock entry pins, and where they come from."""
+        files = [entry.get("sdist") or {}] + list(entry.get("wheels") or [])
+        return {f"{f.get('hash', '')} {f.get('url', '')}" for f in files if f}
+
+    @staticmethod
+    def dependencies(entry: dict) -> set[str]:
+        deps = list(entry.get("dependencies") or [])
+        for group in (entry.get("optional-dependencies") or {}).values():
+            deps += group
+        return {_norm(d["name"]) for d in deps if "name" in d}
 
     @staticmethod
     def versions(lock: dict[str, dict[str, dict]]) -> dict[str, list[str]]:
@@ -366,7 +389,10 @@ class UvPyPI:
         wheels = [f for f in files if f["filename"].endswith(".whl") and _wheel_fits(f["filename"])]
         times = sorted(f["upload_time_iso_8601"] for f in files)
         return Release(
-            times[0] if times else "", bool(wheels), wheels[0]["url"] if wheels else None
+            times[0] if times else "",
+            bool(wheels),
+            wheels[0]["url"] if wheels else None,
+            [f"sha256:{f['digests']['sha256']} {f['url']}" for f in files],
         )
 
     def series_releases(self, package: str) -> list[str]:
@@ -462,6 +488,9 @@ def preannouncements(discussions: list[dict], now: datetime) -> list[dict]:
     for d in discussions:
         if not d["title"].lower().startswith("notice of upcoming security release"):
             continue
+        # Only the maintainers': anyone may open a discussion elsewhere.
+        if d.get("authorAssociation") not in {"OWNER", "MEMBER", "COLLABORATOR"}:
+            continue
         created = _dt(d["createdAt"])
         if now - created > timedelta(days=21):
             continue
@@ -534,6 +563,11 @@ def watch(
     trusted = set(config["trusted"])
     hits = affecting(advisories, lock)
     known = {m.group(1): i for i in issues if (m := ISSUE_ID.match(i["title"]))}
+    # Only pull requests of bots from this repository count: a fork's pull
+    # request naming django must not hold a fix back.
+    prs = [
+        p for p in prs if not p.get("isCrossRepository") and (p.get("author") or {}).get("is_bot")
+    ]
     current = {adv.id for adv, _ in hits}
 
     new = []
@@ -558,17 +592,21 @@ def watch(
         i["number"]
         for i in issues
         if i["state"].lower() == "open"
+        # Only the watch's own issues: one written by a person stays open.
+        and (i.get("author") or {}).get("is_bot")
         and (m := ISSUE_ID.match(i["title"]))
         and not m.group(1).startswith("WAGTAIL-NOTICE-")
         and m.group(1) not in current
     ]
 
     # The fix of each affected package: the highest of the fixes it needs, in
-    # its series, already on PyPI.
+    # its series. A trusted package's fix must already be on PyPI (its
+    # advisory may come minutes before); another's comes from OSV, which only
+    # lists released versions.
     targets: dict[str, dict] = {}
     for adv, version in hits:
         fix = adv.fix_for(version)
-        if not fix or fix not in releases.get(adv.package, []):
+        if not fix or (adv.package in trusted and fix not in releases.get(adv.package, [])):
             continue
         t = targets.setdefault(
             adv.package, {"package": adv.package, "from": version, "to": fix, "ids": []}
@@ -643,10 +681,16 @@ def _dt(text: str) -> datetime:
 
 
 def pending_releases(
-    config: dict, lock: dict[str, list[str]], releases: dict[str, list[str]]
+    config: dict,
+    lock: dict[str, list[str]],
+    releases: dict[str, list[str]],
+    since: dict[str, list[str]] | None = None,
 ) -> list[dict]:
-    """Trusted packages with a newer stable release in their locked series:
-    what the poll loop waits for during an announced release."""
+    """Trusted packages with a newer stable release in their locked series,
+    not among SINCE (the releases when the poll started): what the poll loop
+    waits for. main is often behind on patches anyway (Renovate's minimum
+    age), so only a release that appears during the loop counts."""
+    since = since or {}
     out = []
     for pkg in config["trusted"]:
         for version in lock.get(pkg, []):
@@ -654,7 +698,11 @@ def pending_releases(
             newer = [
                 r
                 for r in releases.get(pkg, [])
-                if (x := Version.parse(r)) and x.stable and x.series == v.series and x > v
+                if (x := Version.parse(r))
+                and x.stable
+                and x.series == v.series
+                and x > v
+                and r not in since.get(pkg, [])
             ]
             if newer:
                 out.append({"package": pkg, "from": version, "to": max(newer, key=Version.parse)})
@@ -667,7 +715,7 @@ def pending_releases(
 def lock_diff(base: dict[str, dict[str, dict]], head: dict[str, dict[str, dict]]) -> dict:
     added = sorted(set(head) - set(base))
     removed = sorted(set(base) - set(head))
-    changed, sources = [], []
+    changed, sources, entries = [], [], []
     for name in sorted(set(base) & set(head)):
         b, h = base[name], head[name]
         if set(b) != set(h):
@@ -677,11 +725,25 @@ def lock_diff(base: dict[str, dict[str, dict]], head: dict[str, dict[str, dict]]
                 changed.append(
                     {"name": name, "from": ",".join(sorted(b)), "to": ",".join(sorted(h))}
                 )
+        # Same version, other entry: another file, hash or dependency behind
+        # an unchanged version number.
+        if any(
+            json.dumps(b[v].get("entry"), sort_keys=True)
+            != json.dumps(h[v].get("entry"), sort_keys=True)
+            for v in set(b) & set(h)
+        ):
+            entries.append(name)
         b_src = sorted(json.dumps(x["source"], sort_keys=True) for x in b.values())
         h_src = sorted(json.dumps(x["source"], sort_keys=True) for x in h.values())
         if b_src != h_src and not all('"registry"' in s for s in b_src + h_src):
             sources.append(name)
-    return {"added": added, "removed": removed, "changed": changed, "sources": sources}
+    return {
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "sources": sources,
+        "entries": entries,
+    }
 
 
 def eligibility(
@@ -694,14 +756,30 @@ def eligibility(
     advisories: list[Advisory],
     releases: dict[str, dict],
     now: datetime,
+    commits: list[dict] | None = None,
+    authors: set[str] | None = None,
+    headers_equal: bool = True,
 ) -> dict:
     """Whether a pull request can ship by itself. Every input is data read by
     the workflow from the pull request or from upstream: nothing of the pull
     request is installed or run. `releases`: per changed package,
-    {"uploaded", "has_wheel", "migrations_from", "migrations_to"} of PyPI."""
+    {"uploaded", "has_wheel", "files", "migrations_from", "migrations_to"} of
+    PyPI. `commits`: [{"sha", "author", "verified"}] of the pull request."""
     eco = config["ecosystem"]
     trusted = set(config["trusted"])
     reasons: list[str] = []
+
+    # The author of the pull request is not enough: anyone who can push to its
+    # branch could add a commit, which the squash merge would sign as GitHub.
+    for c in commits if commits is not None else []:
+        if c.get("author") not in (authors or set()) or not c.get("verified"):
+            signed = "verified" if c.get("verified") else "not verified"
+            reasons.append(
+                f"commit {c.get('sha', '')[:12]} by {c.get('author')} ({signed}): "
+                "only verified commits of Renovate or the App may ship by themselves"
+            )
+    if not headers_equal:
+        reasons.append(f"{eco['lock']} changes outside its packages (options, manifest)")
 
     allowed = {eco["lock"], eco["manifest"]}
     extra = sorted(set(files) - allowed)
@@ -719,6 +797,14 @@ def eligibility(
         reasons.append(f"packages removed: {', '.join(diff['removed'])}")
     if diff["sources"]:
         reasons.append(f"sources changed: {', '.join(diff['sources'])}")
+    unchanged = [n for n in diff["entries"] if n not in {c["name"] for c in diff["changed"]}]
+    # The project's own entry lists its requirements: those on trusted
+    # packages may move with the manifest.
+    unchanged = [
+        n for n in unchanged if not _only_trusted_requirements(base_lock[n], head_lock[n], trusted)
+    ]
+    if unchanged:
+        reasons.append(f"lock entries changed without a new version: {', '.join(unchanged)}")
     if not diff["changed"]:
         reasons.append("no package version changes")
 
@@ -735,9 +821,15 @@ def eligibility(
         if why:
             reasons.append(f"{name}: {why}")
         rel = releases.get(name) or {}
+        entry = (head_lock.get(name, {}).get(new) or {}).get("entry") or {}
+        if entry.get("source") != {"registry": eco["registry"]}:
+            reasons.append(f"{name} {new}: not from {eco['registry']}")
         if not rel:
             reasons.append(f"{name} {new}: not found on PyPI")
         else:
+            unknown = UvPyPI.hashes(entry) - set(rel.get("files", []))
+            if unknown:
+                reasons.append(f"{name} {new}: the lock pins files PyPI does not list for it")
             if not rel.get("has_wheel"):
                 reasons.append(f"{name} {new}: no wheel, it would be built from its sources")
             new_migrations = sorted(
@@ -778,6 +870,12 @@ def eligibility(
 
     if not any(c["name"] in trusted for c in diff["changed"]):
         reasons.append(f"no change to {' or '.join(sorted(trusted))}")
+    # A companion must be something the fixed packages need: a grouped
+    # update cannot ride along with a security fix.
+    needed = _closure({c["name"] for c in diff["changed"] if c["name"] in trusted}, head_lock)
+    extra = sorted(c["name"] for c in companions if c["name"] not in needed)
+    if extra:
+        reasons.append(f"not required by the fixed packages: {', '.join(extra)}")
 
     still = sorted(
         {
@@ -802,43 +900,72 @@ def eligibility(
     }
 
 
-def deployed(
-    config: dict, deployments: list[dict], statuses: dict[str, str], changed_since: list[str] | None
-) -> dict:
-    """Whether production runs main: the last deployment of the environment
-    succeeded, and no file of the product changed on main since its commit.
-    `statuses`: deployment id → state of its latest status. `changed_since`:
-    the files changed between its commit and main (None: not computed yet)."""
-    env = config["deployment"]["environment"]
-    mine = sorted(
-        (d for d in deployments if d["environment"] == env),
-        key=lambda d: d["created_at"],
-        reverse=True,
-    )
-    if not mine:
-        return {"ok": False, "reason": f"no deployment of {env}"}
-    last = mine[0]
-    state = statuses.get(str(last["id"]), "unknown")
-    if state != "success":
+def deployed(config: dict, run: dict | None, changed_since: list[str] | None) -> dict:
+    """Whether production runs main. RUN: the deploy job of the latest run of
+    the deployment workflow on main that reached it, {"sha", "status",
+    "conclusion"}. Its job, not the environment's deployments: other jobs
+    (the image build, the nightly e2e dump) deploy to the same environment.
+    CHANGED_SINCE: the files changed between its commit and main."""
+    if not run:
+        return {"ok": False, "reason": "no deployment found"}
+    sha = run["sha"]
+    if run.get("status") != "completed":
         return {
             "ok": False,
-            "sha": last["sha"],
-            "reason": f"last deployment of {env} ({last['sha'][:12]}) is {state}",
+            "wait": True,
+            "sha": sha,
+            "reason": f"deployment of {sha[:12]} in progress",
         }
-    if changed_since is None:
-        return {"ok": True, "sha": last["sha"], "reason": "", "compare": True}
+    if run.get("conclusion") != "success":
+        return {
+            "ok": False,
+            "sha": sha,
+            "reason": f"last deployment ({sha[:12]}) is {run.get('conclusion')}",
+        }
     pending = [
         f
-        for f in changed_since
+        for f in changed_since or []
         if any(fnmatch.fnmatch(f, p) for p in config["deployment"]["paths"])
     ]
     if pending:
         return {
             "ok": False,
-            "sha": last["sha"],
-            "reason": f"main changed since {last['sha'][:12]}: {', '.join(pending[:5])}",
+            "sha": sha,
+            "reason": f"main changed since {sha[:12]}: {', '.join(pending[:5])}",
         }
-    return {"ok": True, "sha": last["sha"], "reason": ""}
+    return {"ok": True, "sha": sha, "reason": ""}
+
+
+def _closure(roots: set[str], lock: dict[str, dict[str, dict]]) -> set[str]:
+    seen, todo = set(), list(roots)
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for v in lock.get(name, {}).values():
+            todo += UvPyPI.dependencies(v.get("entry") or {})
+    return seen
+
+
+def _only_trusted_requirements(base: dict, head: dict, trusted: set[str]) -> bool:
+    """Whether two entries of one package differ only in requirements on
+    TRUSTED packages (the project's own entry, after a manifest change)."""
+
+    def blank(node):
+        if isinstance(node, dict):
+            out = {k: blank(v) for k, v in node.items()}
+            if _norm(str(out.get("name", ""))) in trusted:
+                out.pop("specifier", None)
+            return out
+        if isinstance(node, list):
+            return [blank(v) for v in node]
+        return node
+
+    def entries(x):
+        return json.dumps(blank([v.get("entry") for _, v in sorted(x.items())]), sort_keys=True)
+
+    return entries(base) == entries(head)
 
 
 # ── I/O ─────────────────────────────────────────────────────────────────────
@@ -917,6 +1044,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("pending", help="newer releases of the trusted packages in their series")
     s.add_argument("--lock", required=True)
     s.add_argument("--releases", required=True)
+    s.add_argument("--since", help="the releases when the poll started")
 
     s = sub.add_parser("release-info", help="PyPI facts of the packages a pull request changes")
     s.add_argument("--base-lock", required=True)
@@ -931,12 +1059,13 @@ def main(argv: list[str] | None = None) -> int:
         "head-manifest",
         "advisories",
         "releases",
+        "commits",
     ):
         s.add_argument(f"--{a}", required=True)
+    s.add_argument("--author", action="append", default=[], help="allowed commit author")
 
     s = sub.add_parser("deployed")
-    s.add_argument("--deployments", required=True)
-    s.add_argument("--statuses", required=True)
+    s.add_argument("--run", required=True, help='{"sha", "status", "conclusion"}, or null')
     s.add_argument("--changed-since")
 
     s = sub.add_parser("update-command")
@@ -962,8 +1091,12 @@ def main(argv: list[str] | None = None) -> int:
             for n, vs in eco.versions(eco.read_lock(_read(path))).items():
                 versions.setdefault(n, [])
                 versions[n] += [v for v in vs if v not in versions[n]]
+        # An OSV record of a vulnerability already known from its maintainers
+        # (a GHSA aliasing a Django CVE) would open a second issue.
         for a in eco.audit(versions):
-            found.setdefault((a.id, a.package), a)
+            known = {x.id for x in found.values() if x.package == a.package}
+            if a.id not in known and not known & set(a.aliases):
+                found[(a.id, a.package)] = a
         out = [asdict(a) for a in found.values()]
     elif args.cmd == "releases":
         out = {pkg: eco.series_releases(pkg) for pkg in config["trusted"]}
@@ -983,7 +1116,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     elif args.cmd == "pending":
         out = pending_releases(
-            config, eco.versions(eco.read_lock(_read(args.lock))), _json(args.releases)
+            config,
+            eco.versions(eco.read_lock(_read(args.lock))),
+            _json(args.releases),
+            _json(args.since) if args.since else None,
         )
     elif args.cmd == "release-info":
         diff = lock_diff(eco.read_lock(_read(args.base_lock)), eco.read_lock(_read(args.head_lock)))
@@ -995,6 +1131,7 @@ def main(argv: list[str] | None = None) -> int:
             out[c["name"]] = {
                 "uploaded": new.uploaded,
                 "has_wheel": new.has_wheel,
+                "files": new.files,
                 "migrations_to": sorted(eco.migrations(new.wheel_url)) if new.wheel_url else [],
                 "migrations_from": sorted(eco.migrations(old.wheel_url))
                 if old and old.wheel_url
@@ -1002,16 +1139,20 @@ def main(argv: list[str] | None = None) -> int:
             }
     elif args.cmd == "eligibility":
         trusted = set(config["trusted"])
+        base_text, head_text = _read(args.base_lock), _read(args.head_lock)
         out = eligibility(
             config,
             [f.strip() for f in _read(args.files).split("\n") if f.strip()],
-            eco.read_lock(_read(args.base_lock)),
-            eco.read_lock(_read(args.head_lock)),
+            eco.read_lock(base_text),
+            eco.read_lock(head_text),
             eco.manifest_without(_read(args.base_manifest), trusted),
             eco.manifest_without(_read(args.head_manifest), trusted),
             _adv_load(args.advisories),
             _json(args.releases),
             now,
+            commits=_json(args.commits),
+            authors=set(args.author),
+            headers_equal=eco.header(base_text) == eco.header(head_text),
         )
     elif args.cmd == "deployed":
         changed = (
@@ -1019,7 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.changed_since
             else None
         )
-        out = deployed(config, _json(args.deployments), _json(args.statuses), changed)
+        out = deployed(config, json.loads(args.run), changed)
     elif args.cmd == "update-command":
         out = eco.update_command(args.package, args.version)
     elif args.cmd == "lock-diff":

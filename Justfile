@@ -322,6 +322,8 @@ security-check pr:
     manifest=$(jq -r .ecosystem.manifest .github/security.json)
     read -r base head < <(gh pr view {{pr}} --json baseRefOid,headRefOid --jq '"\(.baseRefOid) \(.headRefOid)"')
     gh pr view {{pr}} --json files --jq '.files[].path' > "$dir/files.txt"
+    gh api "repos/{owner}/{repo}/pulls/{{pr}}/commits" --paginate \
+      --jq '.[] | {sha, author: .author.login, verified: .commit.verification.verified}' | jq -s . > "$dir/commits.json"
     raw() { gh api "repos/{owner}/{repo}/contents/$1?ref=$2" -H "Accept: application/vnd.github.raw"; }
     raw "$lock" "$base" > "$dir/base.lock"; raw "$lock" "$head" > "$dir/head.lock"
     raw "$manifest" "$base" > "$dir/base.toml"; raw "$manifest" "$head" > "$dir/head.toml"
@@ -330,7 +332,8 @@ security-check pr:
     sec release-info --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" > "$dir/releases.json"
     sec eligibility --files "$dir/files.txt" --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" \
       --base-manifest "$dir/base.toml" --head-manifest "$dir/head.toml" \
-      --advisories "$dir/advisories.json" --releases "$dir/releases.json"
+      --advisories "$dir/advisories.json" --releases "$dir/releases.json" --commits "$dir/commits.json" \
+      --author "$(jq -r .authors.renovate .github/security.json)" --author "${SECURITY_APP_BOT_LOGIN:-pfat-securite[bot]}"
 
 # Run the security watch now, on GitHub (it opens issues and fix pull requests).
 security-watch:

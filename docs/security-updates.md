@@ -28,7 +28,7 @@ pull request by Renovate or the App ──► gate (pull_request_target, main's 
   ├─ not eligible ──► comment with the reasons, Discord if it is a security PR ──► human
   └─ eligible ──► ✅ CI green ──► production runs main ──► label preview (App) ──► preview of this commit
                     ──► smoke tests every 2 min for 10 min, Discord with the cancel link
-                    ──► phase 1: "ready", a human merges │ phase 2: auto-merge (App)
+                    ──► phase 1: "ready", a human merges │ phase 2: the gate merges (App)
                                    │
 push to main ──► cd.yml ──► backup ──► migrations ──► rollout ──► smoke tests of production ──► Discord on failure
 ```
@@ -64,9 +64,9 @@ So the watch runs hourly, every 15 min on Tuesdays and Wednesdays 11:00-17:00 UT
 
 `security-watch.yml`, hourly and in the Django window; `just security-watch` runs it now. Each run reads the whole state and does what is missing, so a late or skipped run loses nothing:
 
-- **An issue per advisory affecting `main`**, titled `[ID] package — severity`, label `sécurité`. An ID that ever had an issue, open or closed, gets no new one. An open one is closed once `main` is no longer affected.
-- **An issue per pre-announced Wagtail release** `[WAGTAIL-NOTICE-n] …` and a Discord message: someone should be around. Nothing automatic follows from it, besides the poll loop.
-- **The fix pull request** of a trusted package as soon as its fixed release is on PyPI: branch `security/<package>-<version>`, `uv lock --upgrade-package <package>==<version>` on a runner without secrets, then one commit through the GraphQL API (`createCommitOnBranch`) with the App's token. GitHub signs it, as main's ruleset requires; a `git push` would not be signed. Not opened again if that branch exists (a human closed it) or if a pull request already updates the package (Renovate's).
+- **An issue per advisory affecting `main`**, titled `[ID] package — severity`, label `sécurité`. An ID that ever had an issue, open or closed, gets no new one; an OSV record that aliases an advisory already known from the maintainers gets none either. The watch closes its own issues once `main` is no longer affected, never one written by a person.
+- **An issue per pre-announced Wagtail release** `[WAGTAIL-NOTICE-n] …` (only discussions opened by Wagtail's owners, members or collaborators) and a Discord message: someone should be around. Nothing automatic follows from it, besides the poll loop.
+- **The fix pull request** of a trusted package as soon as its fixed release is on PyPI: branch `security/<package>-<version>`, `uv lock --upgrade-package <package>==<version>` on a runner without secrets, then one commit through the GraphQL API (`createCommitOnBranch`) with the App's token. GitHub signs it, as main's ruleset requires; a `git push` would not be signed. Not opened again if that branch exists (a human closed it) or if a bot's pull request of this repository already updates the package (Renovate's); a fork's or a person's pull request naming the package does not count. `uv lock` runs in a job without any secret, as it may run a package's build code; only the lock goes, as an artifact, to the job holding the App's token.
 - **Other packages**: Renovate opens their pull request (`vulnerabilityAlerts`). If it has not after `fallback_after_hours` (48 h), the watch opens one. The gate never lets those through: human review.
 - If the fix cannot be prepared (the lock does not move to the fixed version), it says so once on the issue and on Discord, and tries again every hour.
 
@@ -74,18 +74,18 @@ So the watch runs hourly, every 15 min on Tuesdays and Wednesdays 11:00-17:00 UT
 
 `security-gate.yml`, on `pull_request_target` of pull requests to `main`. It runs main's workflow and main's code, with write access and the secrets, on a **public** repository:
 
-- it only looks at pull requests of `renovate[bot]` or of the App (`SECURITY_APP_BOT_LOGIN`), from this repository, not from a fork;
+- it only looks at pull requests of `renovate[bot]` or of the App (`SECURITY_APP_BOT_LOGIN`), from this repository, not from a fork, and every commit of the pull request must be a verified one of either (anyone who can push to the branch could add one, and the squash merge would sign it as GitHub);
 - it checks out the base commit, without credentials, and reads the pull request's files through the API **as data**: nothing of the pull request is installed, built or run;
 - **labels never count**. `sécurité-auto` is only a display of its last decision.
 
 A pull request is **eligible** only if all of these hold:
 
 1. Only `apps/cms/uv.lock` changes, and in `apps/cms/pyproject.toml` at most the requirements on `django` and `wagtail`.
-2. No package is added or removed, and no source changes (registry, path, editable, git).
+2. No package is added or removed, no source changes (registry, path, editable, git), the lock's options do not change, and the entry of every package whose version does not change is identical (no other file or hash behind the same version). Every changed package comes from `https://pypi.org/simple`, and every file the lock pins for it (URL and sha256) is one PyPI lists for that release.
 3. `django` or `wagtail` changes, and was affected **at its old version** by an advisory of its **official source** (Django's release notes, Wagtail's repository advisories; an OSV record does not count).
 4. Every change is a stable release of the same series (`8.1` → `8.1.1`, never `8.2`, never `rc`).
 5. No changed package is still affected at its new version, and no advisory appears anywhere in the lock.
-6. Every other package dragged along was published at least 24 h ago (`companions.min_age_hours`).
+6. Every other package that changes is a dependency of the fixed package (a grouped update cannot ride along), and was published at least 24 h ago (`companions.min_age_hours`).
 7. Every changed package has a wheel for the image (pure Python, or CPython Linux x86-64): nothing is built from sources.
 8. No changed package adds a migration: the migration files of its old and new wheels, downloaded from PyPI and read as zips, are the same.
 
@@ -94,10 +94,12 @@ Otherwise the gate comments with the reasons, and notifies Discord if it is a se
 Then, for an eligible one, with the App's token:
 
 1. **✅ CI**, the check main's ruleset requires, must pass on this commit.
-2. **Production must run `main`**: the last deployment of the `cms` environment succeeded, and nothing of the CMS changed on `main` since. Otherwise merging would also ship what was not deployed. A deployment in progress is waited for.
-3. **Preview**: the gate sets the `preview` label (with the App's token: a label set by `GITHUB_TOKEN` would not start `preview.yml`), and waits until the preview serves this commit. A preview is the CMS of the pull request on a copy of the anonymised production database, migrations included.
+2. **Production must run `main`**: the 🚀 Deploy job of the latest `cd.yml` run on `main` that reached it succeeded, and nothing of the CMS changed on `main` since. Otherwise merging would also ship what was not deployed. A deployment in progress is waited for. Not the deployments of the `cms` environment: the image build and the nightly e2e dump create some too.
+3. **Preview**: the gate sets the `preview` label (with the App's token: a label set by `GITHUB_TOKEN` would not start `preview.yml`), and waits until the preview serves this commit. A preview is the CMS of the pull request on a copy of the anonymised production database, migrations included. The gate finds the preview's URL in `preview.yml`'s comment, and only tests a URL of a Scaleway container (`preview.url_pattern`): any workflow can comment as `github-actions[bot]`.
+
+   This starts, without a person, a container running the new upstream release, with a database user on the production instance and the anonymised dump. Accepted: the pull request can only change the lock, to a security release of Django or Wagtail and the dependencies it needs, all from PyPI with the hashes PyPI lists; the same code reaches production minutes later anyway.
 4. **Window**: smoke tests of the preview every 2 min for 10 min (`window`), with a Discord message carrying the run's link. **To stop a fix, click "Cancel workflow" on that run.** A new push to the pull request also restarts everything.
-5. **Phase 1**: comment and Discord "ready to merge". **Phase 2**: `gh pr merge --auto --squash --match-head-commit`, as the App. The merge still waits for every check of the ruleset, and refuses a commit pushed during the window.
+5. **Phase 1**: comment and Discord "ready to merge". **Phase 2**: `gh pr merge --squash --match-head-commit`, as the App, with a fresh token. A direct merge and not auto-merge: auto-merge would stay on after a later push by Renovate and merge a commit the gate never saw. `--match-head-commit` refuses a commit pushed during the window, and the ruleset still refuses a merge its checks do not allow. Every run of the gate also turns off any auto-merge left on the pull request.
 
 The preview is then destroyed by `preview.yml`'s nightly cleanup, a day after the pull request is closed.
 
@@ -137,7 +139,6 @@ Without the App, the watch still opens issues and notifies, and the gate still c
 
 ### 3. Repository and ruleset
 
-- Auto-merge is allowed on the repository (`allow_auto_merge`).
 - Main's ruleset is unchanged: pull request, `✅ CI`, signed commits, CodeQL. The App needs no bypass: it merges like a person would, once the checks pass, and the squash commit GitHub makes is signed.
 - Renovate stays Mend's hosted App: `renovate.json` holds `minimumReleaseAge` (3 days, 7 for npm), which security pull requests skip.
 

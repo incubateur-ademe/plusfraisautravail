@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# The gate's comment on a pull request: one comment, edited in place at each
-# run, found by its marker. Not `gh pr comment --edit-last`: preview.yml posts
-# as the same github-actions[bot] and would edit, or be edited by, this one.
+# One comment of a workflow on a pull request, edited in place at each run,
+# found by its marker (default: the gate's). Not `gh pr comment --edit-last`:
+# the gate and preview.yml both post as github-actions[bot], and would edit
+# each other's comment.
 #
-#   pr-comment.sh PR BODY        (GH_TOKEN, GITHUB_REPOSITORY)
+#   pr-comment.sh PR BODY [MARKER]        (GH_TOKEN, GITHUB_REPOSITORY)
 set -euo pipefail
 
 pr=${1:?usage: pr-comment.sh PR BODY}
-marker="<!-- security-gate -->"
+marker="<!-- ${3:-security-gate} -->"
 body="$marker
 $2"
 id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \

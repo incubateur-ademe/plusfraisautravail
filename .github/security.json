@@ -5,7 +5,8 @@
     "type": "uv",
     "directory": "apps/cms",
     "lock": "apps/cms/uv.lock",
-    "manifest": "apps/cms/pyproject.toml"
+    "manifest": "apps/cms/pyproject.toml",
+    "registry": "https://pypi.org/simple"
   },
   "trusted": {
     "$comment": "The packages whose security fixes may ship by themselves, each with the source of its advisories: the maintainers' own, published with the release (docs/security-updates.md, Measurements). A fix must stay in the locked series (X.Y).",
@@ -55,12 +56,14 @@
   "preview": {
     "label": "preview",
     "workflow": "preview.yml",
-    "timeout_minutes": 30
+    "timeout_minutes": 30,
+    "url_pattern": "^https://[a-z0-9-]+\\.functions\\.fnc\\.fr-par\\.scw\\.cloud$",
+    "$comment": "url_pattern: the only preview URLs the gate tests. A comment that looks like preview.yml's proves nothing by itself: any workflow can post as github-actions[bot]."
   },
   "deployment": {
-    "$comment": "Production runs main when the last deployment of this environment succeeded and none of these paths changed on main since (the cms area of ci-areas.yml).",
-    "environment": "cms",
+    "$comment": "Production runs main when the deploy job of the latest run of this workflow on main that reached it succeeded, and none of these paths changed on main since (the cms area of ci-areas.yml).",
     "workflow": "cd.yml",
+    "job": "📰 CMS / 🚀 Deploy",
     "paths": [
       "apps/cms/*",
       "packages/*",

@@ -14,7 +14,12 @@ import security as s  # noqa: E402
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
 CONFIG = {
-    "ecosystem": {"type": "uv", "lock": "apps/cms/uv.lock", "manifest": "apps/cms/pyproject.toml"},
+    "ecosystem": {
+        "type": "uv",
+        "lock": "apps/cms/uv.lock",
+        "manifest": "apps/cms/pyproject.toml",
+        "registry": "https://pypi.org/simple",
+    },
     "trusted": {
         "django": {"advisories": {"type": "django-release-notes", "repository": "django/django"}},
         "wagtail": {"advisories": {"type": "github-repository", "repository": "wagtail/wagtail"}},
@@ -22,7 +27,11 @@ CONFIG = {
     "companions": {"min_age_hours": 24},
     "fallback_after_hours": 48,
     "poll": {"before_minutes": 60, "after_minutes": 360, "interval_minutes": 5},
-    "deployment": {"environment": "cms", "paths": ["apps/cms/*", "packages/*"]},
+    "deployment": {
+        "workflow": "cd.yml",
+        "job": "📰 CMS / 🚀 Deploy",
+        "paths": ["apps/cms/*", "packages/*"],
+    },
 }
 
 WAGTAIL_REPO_ADVISORY = {
@@ -79,8 +88,11 @@ OSV_RECORD = {
 }
 
 
-def lock(**packages):
-    """A uv.lock with these {name: version}; a tuple gives (version, source)."""
+def lock(deps=None, **packages):
+    """A uv.lock with these {name: version}; a tuple gives (version, source).
+    DEPS: {name: [its dependencies]}. Each package has one wheel, whose hash
+    PyPI lists (see EligibilityTest.check)."""
+    deps = deps or {"wagtail": ["anyascii"], "django": ["asgiref"]}
     out = ["version = 1", "revision = 3", ""]
     for name, spec in packages.items():
         version, source = (
@@ -91,10 +103,15 @@ def lock(**packages):
             f'name = "{name.replace("_", "-")}"',
             f'version = "{version}"',
             f"source = {{ {source} }}",
-            'wheels = [{ url = "https://x/y.whl" }]',
+            "dependencies = [" + ", ".join(f'{{ name = "{d}" }}' for d in deps.get(name, [])) + "]",
+            f'wheels = [{{ url = "{_wheel(name, version)}", hash = "sha256:{name}{version}" }}]',
             "",
         ]
     return s.UvPyPI.read_lock("\n".join(out))
+
+
+def _wheel(name, version):
+    return f"https://files.pythonhosted.org/{name}-{version}-py3-none-any.whl"
 
 
 MANIFEST = """[project]
@@ -108,10 +125,12 @@ WAGTAIL_ADVISORIES = s.advisories_from_github_repository([WAGTAIL_REPO_ADVISORY]
 DJANGO_ADVISORIES = s.advisories_from_django_notes({"6.0.11": DJANGO_NOTES})
 
 
-def release(uploaded="2026-12-07T18:50:16Z", wheel=True, before=(), after=()):
+def release(uploaded="2026-12-07T18:50:16Z", wheel=True, before=(), after=(), files=None):
+    """PyPI's facts of a release; FILES None: those the lock pins."""
     return {
         "uploaded": uploaded,
         "has_wheel": wheel,
+        "files": files,
         "migrations_from": list(before),
         "migrations_to": list(after),
     }
@@ -220,6 +239,7 @@ class WatchTest(unittest.TestCase):
             "title": "[GHSA-mmv3-g3fm-h5p5] wagtail — high",
             "state": "OPEN",
             "createdAt": "2026-12-08T00:00:00Z",
+            "author": {"is_bot": True},
         }
         out = self.run_watch(lock(wagtail="8.1"), WAGTAIL_ADVISORIES, issues=[issue])
         self.assertEqual(out["new_advisories"], [])
@@ -231,6 +251,7 @@ class WatchTest(unittest.TestCase):
             "title": "[GHSA-mmv3-g3fm-h5p5] wagtail — high",
             "state": "CLOSED",
             "createdAt": "2026-12-08T00:00:00Z",
+            "author": {"is_bot": True},
         }
         self.assertEqual(
             self.run_watch(lock(wagtail="8.1"), WAGTAIL_ADVISORIES, issues=[issue])[
@@ -245,6 +266,7 @@ class WatchTest(unittest.TestCase):
             "title": "[GHSA-mmv3-g3fm-h5p5] wagtail — high",
             "state": "OPEN",
             "createdAt": "2026-12-08T00:00:00Z",
+            "author": {"is_bot": True},
         }
         out = self.run_watch(lock(wagtail="8.1.1"), WAGTAIL_ADVISORIES, issues=[issue])
         self.assertEqual(out["resolved"], [3])
@@ -259,6 +281,7 @@ class WatchTest(unittest.TestCase):
             "number": 9,
             "title": "chore(deps): update dependency wagtail to v8.1.1 [security]",
             "headRefName": "renovate/pypi-wagtail-vulnerability",
+            "author": {"is_bot": True},
         }
         self.assertEqual(
             self.run_watch(lock(wagtail="8.1"), WAGTAIL_ADVISORIES, prs=[pr])["needs_fix"], []
@@ -268,11 +291,34 @@ class WatchTest(unittest.TestCase):
             "number": 10,
             "title": "update wagtail-block-dnd",
             "headRefName": "renovate/wagtail-block-dnd",
+            "author": {"is_bot": True},
         }
         self.assertEqual(
             len(self.run_watch(lock(wagtail="8.1"), WAGTAIL_ADVISORIES, prs=[other])["needs_fix"]),
             1,
         )
+
+    def test_pull_requests_of_forks_and_people_do_not_hold_a_fix_back(self):
+        fork = {
+            "number": 11,
+            "title": "docs: wagtail typo",
+            "headRefName": "patch-1",
+            "isCrossRepository": True,
+            "author": {"is_bot": False},
+        }
+        person = {**fork, "isCrossRepository": False}
+        out = self.run_watch(lock(wagtail="8.1"), WAGTAIL_ADVISORIES, prs=[fork, person])
+        self.assertEqual(len(out["needs_fix"]), 1)
+
+    def test_an_issue_written_by_a_person_is_not_closed(self):
+        issue = {
+            "number": 7,
+            "title": "[NOTE] wagtail upgrade plan",
+            "state": "OPEN",
+            "createdAt": "2026-12-08T00:00:00Z",
+            "author": {"is_bot": False},
+        }
+        self.assertEqual(self.run_watch(lock(wagtail="8.1.1"), [], issues=[issue])["resolved"], [])
 
     def test_a_branch_closed_by_a_human_is_not_opened_again(self):
         out = self.run_watch(
@@ -288,6 +334,7 @@ class WatchTest(unittest.TestCase):
             "title": "[GHSA-aaaa-bbbb-cccc] requests — moderate",
             "state": "OPEN",
             "createdAt": "2026-12-09T12:00:00Z",
+            "author": {"is_bot": True},
         }
         young = self.run_watch(lock(requests="2.32.3"), osv, issues=[issue], releases=rel)
         self.assertEqual(young["needs_fix"], [])
@@ -321,8 +368,19 @@ class WatchTest(unittest.TestCase):
             "title": "[WAGTAIL-NOTICE-1] Notice",
             "state": "OPEN",
             "createdAt": "2026-12-08T00:00:00Z",
+            "author": {"is_bot": True},
         }
         self.assertEqual(self.run_watch(lock(wagtail="8.1.1"), [], issues=[issue])["resolved"], [])
+
+
+class PendingTest(unittest.TestCase):
+    def test_only_releases_that_appear_during_the_poll(self):
+        locked = s.UvPyPI.versions(lock(django="6.0.10"))
+        before = {"django": ["6.0.10", "6.0.11"]}
+        self.assertEqual(s.pending_releases(CONFIG, locked, before, since=before), [])
+        now = {"django": ["6.0.10", "6.0.11", "6.0.12"]}
+        (p,) = s.pending_releases(CONFIG, locked, now, since=before)
+        self.assertEqual(p["to"], "6.0.12")
 
 
 class NoticesTest(unittest.TestCase):
@@ -336,6 +394,7 @@ class NoticesTest(unittest.TestCase):
             "title": "Notice of upcoming security releases 8.1.1",
             "createdAt": "2026-11-30T09:58:12Z",
             "url": "u",
+            "authorAssociation": "MEMBER",
             "body": body,
         }
         (n,) = s.preannouncements([d], datetime(2026, 12, 1, tzinfo=UTC))
@@ -349,6 +408,7 @@ class NoticesTest(unittest.TestCase):
             "title": "Notice of upcoming security release",
             "createdAt": "2026-12-28T00:00:00Z",
             "url": "u",
+            "authorAssociation": "MEMBER",
             "body": body,
         }
         (n,) = s.preannouncements([d], datetime(2026, 12, 29, tzinfo=UTC))
@@ -359,11 +419,24 @@ class NoticesTest(unittest.TestCase):
             "number": 2,
             "title": "Notice of upcoming security releases",
             "createdAt": "2026-12-01T00:00:00Z",
+            "author": {"is_bot": True},
             "url": "u",
+            "authorAssociation": "MEMBER",
             "body": "soon",
         }
         (n,) = s.preannouncements([d], datetime(2026, 12, 2, tzinfo=UTC))
         self.assertIsNone(n["at"])
+
+    def test_notices_of_non_maintainers_are_ignored(self):
+        d = {
+            "number": 4,
+            "title": "Notice of upcoming security releases",
+            "createdAt": "2026-12-01T00:00:00Z",
+            "url": "u",
+            "authorAssociation": "NONE",
+            "body": "will be released on Tuesday 5th January, around 13:00 UTC",
+        }
+        self.assertEqual(s.preannouncements([d], datetime(2026, 12, 2, tzinfo=UTC)), [])
 
     def test_release_posts_are_not_notices(self):
         d = {
@@ -371,6 +444,7 @@ class NoticesTest(unittest.TestCase):
             "title": "Security releases - 8.1.1",
             "createdAt": "2026-12-07T00:00:00Z",
             "url": "u",
+            "authorAssociation": "MEMBER",
             "body": "",
         }
         self.assertEqual(s.preannouncements([d], datetime(2026, 12, 8, tzinfo=UTC)), [])
@@ -386,10 +460,17 @@ class EligibilityTest(unittest.TestCase):
         head_manifest=MANIFEST,
         advisories=None,
         releases=None,
+        commits=({"sha": "c" * 40, "author": "renovate[bot]", "verified": True},),
+        headers_equal=True,
     ):
         trusted = set(CONFIG["trusted"])
         advisories = WAGTAIL_ADVISORIES + DJANGO_ADVISORIES if advisories is None else advisories
         releases = {"wagtail": release()} if releases is None else releases
+        for name, rel in releases.items():
+            if rel.get("files") is None:
+                rel["files"] = sorted(
+                    h for v in head.get(name, {}).values() for h in s.UvPyPI.hashes(v["entry"])
+                )
         return s.eligibility(
             CONFIG,
             list(files),
@@ -400,6 +481,9 @@ class EligibilityTest(unittest.TestCase):
             advisories,
             releases,
             NOW,
+            commits=commits,
+            authors={"renovate[bot]", "pfat-securite[bot]"},
+            headers_equal=headers_equal,
         )
 
     def assert_refused(self, out, *fragments):
@@ -570,6 +654,57 @@ class EligibilityTest(unittest.TestCase):
             "0002_fix.py",
         )
 
+    def test_an_unchanged_version_with_another_file(self):
+        base = lock(wagtail="8.1", requests="2.32.4")
+        head = lock(wagtail="8.1.1", requests="2.32.4")
+        head["requests"]["2.32.4"]["entry"]["wheels"][0]["url"] = (
+            "https://evil.example/requests.whl"
+        )
+        self.assert_refused(self.check(base, head), "without a new version: requests")
+
+    def test_the_lock_must_pin_pypi_files(self):
+        rel = {"wagtail": release(files=["sha256:other https://files.pythonhosted.org/x.whl"])}
+        self.assert_refused(
+            self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), releases=rel),
+            "PyPI does not list",
+        )
+
+    def test_another_registry(self):
+        other = ("8.1.1", 'registry = "https://pypi.evil.example/simple"')
+        self.assert_refused(
+            self.check(lock(wagtail="8.1"), lock(wagtail=other)), "not from https://pypi.org/simple"
+        )
+
+    def test_every_commit_must_be_a_verified_one_of_renovate_or_the_app(self):
+        theirs = {"sha": "d" * 40, "author": "someone", "verified": True}
+        self.assert_refused(
+            self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), commits=[theirs]), "by someone"
+        )
+        unsigned = {"sha": "e" * 40, "author": "renovate[bot]", "verified": False}
+        self.assert_refused(
+            self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), commits=[unsigned]),
+            "not verified",
+        )
+        app = {"sha": "f" * 40, "author": "pfat-securite[bot]", "verified": True}
+        self.assertTrue(
+            self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), commits=[app])["eligible"]
+        )
+
+    def test_lock_options(self):
+        self.assert_refused(
+            self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), headers_equal=False),
+            "outside its packages",
+        )
+
+    def test_a_companion_the_fix_does_not_need(self):
+        rel = {"wagtail": release(), "pillow": release("2026-12-01T00:00:00Z")}
+        out = self.check(
+            lock(wagtail="8.1", pillow="11.0.0"),
+            lock(wagtail="8.1.1", pillow="11.0.1"),
+            releases=rel,
+        )
+        self.assert_refused(out, "not required by the fixed packages: pillow")
+
     def test_no_change(self):
         self.assert_refused(
             self.check(lock(wagtail="8.1"), lock(wagtail="8.1")), "no package version changes"
@@ -577,37 +712,30 @@ class EligibilityTest(unittest.TestCase):
 
 
 class DeployedTest(unittest.TestCase):
-    DEPLOYMENTS = [
-        {"id": 1, "environment": "cms", "sha": "a" * 40, "created_at": "2026-12-09T10:00:00Z"},
-        {"id": 2, "environment": "cms", "sha": "b" * 40, "created_at": "2026-12-10T10:00:00Z"},
-        {
-            "id": 3,
-            "environment": "climadiag",
-            "sha": "c" * 40,
-            "created_at": "2026-12-10T11:00:00Z",
-        },
-    ]
+    RUN = {"sha": "b" * 40, "status": "completed", "conclusion": "success"}
 
     def test_last_deployment_must_have_succeeded(self):
-        out = s.deployed(CONFIG, self.DEPLOYMENTS, {"1": "success", "2": "failure"}, [])
+        out = s.deployed(CONFIG, {**self.RUN, "conclusion": "failure"}, [])
         self.assertFalse(out["ok"])
         self.assertIn("failure", out["reason"])
-        self.assertFalse(s.deployed(CONFIG, self.DEPLOYMENTS, {"2": "in_progress"}, [])["ok"])
+
+    def test_deployment_in_progress_is_waited_for(self):
+        out = s.deployed(CONFIG, {**self.RUN, "status": "in_progress", "conclusion": None}, [])
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["wait"])
 
     def test_changes_outside_the_product_do_not_count(self):
-        out = s.deployed(
-            CONFIG, self.DEPLOYMENTS, {"2": "success"}, ["apps/autodiag/src/x.ts", "README.md"]
-        )
+        out = s.deployed(CONFIG, self.RUN, ["apps/autodiag/src/x.ts", "README.md"])
         self.assertTrue(out["ok"], out)
         self.assertEqual(out["sha"], "b" * 40)
 
     def test_undeployed_change_of_the_product(self):
-        out = s.deployed(CONFIG, self.DEPLOYMENTS, {"2": "success"}, ["apps/cms/cms/urls.py"])
+        out = s.deployed(CONFIG, self.RUN, ["apps/cms/cms/urls.py"])
         self.assertFalse(out["ok"])
         self.assertIn("apps/cms/cms/urls.py", out["reason"])
 
     def test_no_deployment(self):
-        self.assertFalse(s.deployed(CONFIG, [], {}, [])["ok"])
+        self.assertFalse(s.deployed(CONFIG, None, [])["ok"])
 
 
 class UvAdapterTest(unittest.TestCase):
@@ -633,11 +761,13 @@ class UvAdapterTest(unittest.TestCase):
                 {
                     "filename": "wagtail-8.1.1.tar.gz",
                     "upload_time_iso_8601": "2026-12-07T18:50:20Z",
+                    "digests": {"sha256": "aa"},
                     "url": "s",
                 },
                 {
                     "filename": "wagtail-8.1.1-py3-none-any.whl",
                     "upload_time_iso_8601": "2026-12-07T18:50:16Z",
+                    "digests": {"sha256": "bb"},
                     "url": "w",
                 },
             ]

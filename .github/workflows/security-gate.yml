@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: read
       checks: read
-      deployments: read
+      actions: read
       pull-requests: write
       issues: write
     uses: ./.github/workflows/_security-gate.yml
