@@ -1,8 +1,6 @@
-"""Pages catalogue : ce que les cartes chargent. Les fiches sans leur contenu, leurs catégories
-reprises de celles des filtres, les filtres d'image analysés une fois, et la réponse partielle sans
-le contenu de la page."""
-
-import re
+"""Pages catalogue : ce que les cartes chargent. Les fiches sans leur contenu ni leurs catégories
+et étiquettes, les filtres d'image analysés une fois, et la réponse partielle sans le contenu de la
+page."""
 
 import pytest
 from django.db import connection
@@ -12,7 +10,6 @@ from wagtail.images.exceptions import InvalidFilterSpecError
 from wagtail.images.models import Filter
 from wagtail.models import Site
 
-from cms.pages import catalog as catalog_module
 from cms.pages.models import ContentPage
 
 pytestmark = pytest.mark.django_db
@@ -49,12 +46,6 @@ def catalog():
     return page
 
 
-def card_tags(html):
-    """Les étiquettes de chaque carte, dans l'ordre des cartes."""
-    cards = re.split(r'class="fr-card[ "]', html)[1:]
-    return [re.findall(r'<p class="fr-tag">([^<]+)</p>', card) for card in cards]
-
-
 def test_posts_are_one_query_without_the_entry_body(catalog):
     with CaptureQueriesContext(connection) as queries:
         entries = list(catalog.posts)
@@ -65,41 +56,16 @@ def test_posts_are_one_query_without_the_entry_body(catalog):
     assert all(type(e) is ContentPage for e in entries)
 
 
-def categories_of_entries(queries):
-    """Les requêtes qui chargent des catégories par fiche (une copie de chacune par fiche)."""
-    sql = [q["sql"] for q in queries]
-    return [q for q in sql if 'FROM "sites_conformes_core_category"' in q and "contentpage" in q]
+def test_cards_show_neither_categories_nor_tags_and_do_not_load_them(client, catalog):
+    """La maquette des filtres : titre, description, flèche. Les catégories et étiquettes de
+    chaque fiche ne sont plus chargées pour les cartes (les filtres les lisent en SQL)."""
+    html = client.get(catalog.url).content.decode()
 
-
-def test_cards_reuse_the_categories_of_the_filters(client, catalog, monkeypatch):
-    with CaptureQueriesContext(connection) as attached:
-        html = client.get(catalog.url).content.decode()
-    monkeypatch.setattr(catalog_module, "attach_categories", lambda *a: 1 / 0)
-    with CaptureQueriesContext(connection) as prefetched:
-        fallback = client.get(catalog.url).content.decode()
-
-    assert card_tags(html) == [["BTP", "Agriculture"], ["Agriculture"], ["BTP"], ["Agriculture"]]
-    assert card_tags(fallback) == card_tags(html)
-    # Les catégories sont celles déjà lues pour les filtres, pas une copie par fiche.
-    assert categories_of_entries(attached) == []
-    assert len(categories_of_entries(prefetched)) == 1
-
-
-def test_a_category_of_another_tree_falls_back_to_the_usual_loading(client, catalog):
-    stray = Category.objects.create(name="Ailleurs", slug="ailleurs", locale=catalog.locale)
-    entry = ContentPage.objects.child_of(catalog).first()
-    entry.categories.add(stray)
-    entry.save_revision().publish()
-    entries = list(catalog.posts)
-    filters = catalog.category_filters()
-    filters.by_id.pop(stray.pk)
-
-    catalog_module.attach_categories(entries, filters)
-
-    with CaptureQueriesContext(connection) as queries:
-        names = {e.pk: [c.name for c in e.categories.all()] for e in entries}
-    assert not queries
-    assert "Ailleurs" in names[entry.pk]
+    results = html[html.index('id="posts-list"') :]
+    assert results.count("fr-card__title") == 4
+    assert "fr-tag" not in results
+    assert "fr-card__start" not in results
+    assert catalog.posts._prefetch_related_lookups == ()
 
 
 def test_image_filters_parse_a_spec_once():

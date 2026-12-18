@@ -1,6 +1,8 @@
 {% comment %}
   Copy of sites_conformes_core/blocks/catalog_index_entries_list.html (sites-conformes 214dbe5c)
-  with three cards per row on large screens (fr-col-lg-4) and the image sizes to match.
+  with three cards per row on large screens (fr-col-lg-4) and the image sizes to match, and
+  without the categories and tags of each entry (mockup of the catalogue filters: title,
+  description, arrow).
   Re-diff against upstream on each repin.
 {% endcomment %}
 {% load i18n wagtailimages_tags %}
@@ -14,22 +16,6 @@
             <a href="{{ entry.url }}">{{ entry.title }}</a>
           </h3>
           <p class="fr-card__desc">{{ entry.search_description |truncatewords:20 }}</p>
-          {% if entry.categories.all or entry.tags.all %}
-            <div class="fr-card__start">
-              <ul class="fr-tags-group">
-                {% for cat in entry.categories.all %}
-                  <li>
-                    <p class="fr-tag">{{ cat.name }}</p>
-                  </li>
-                {% endfor %}
-                {% for tag in entry.tags.all %}
-                  <li>
-                    <p class="fr-tag">{{ tag.name }}</p>
-                  </li>
-                {% endfor %}
-              </ul>
-            </div>
-          {% endif %}
         </div>
       </div>
       {% if entry.cover %}
