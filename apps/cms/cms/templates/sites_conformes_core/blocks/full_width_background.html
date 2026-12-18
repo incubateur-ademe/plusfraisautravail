@@ -2,9 +2,11 @@
 {% comment %}
   Copy of sites_conformes_core/blocks/full_width_background.html (sites-conformes 214dbe5c)
   with a more compact inner padding: fr-py-3w fr-py-md-4w (1.5rem / 2rem) instead of
-  fr-py-5w (2.5rem), and the cms-band-compact class, which drops the bottom margin of the
-  last block (cms/static/cms/css/site.css). The outer margins stay the block's top_margin and
-  bottom_margin (0 to 15, 5 by default). Re-diff against upstream on each repin.
+  fr-py-5w (2.5rem), and the cms-band-compact class, which drops the top margin of the first
+  block and the bottom margin of the last one (cms/static/cms/css/site.css). The outer margins
+  stay the block's top_margin and bottom_margin (0 to 15, 5 by default).
+  tests/test_quote_and_band.py fails when the upstream template changes: re-diff against it
+  then, and update the hash there.
 {% endcomment %}
 {% image value.bg_image width-1900 format-webp preserve-svg as bg_img %}
 {# djlint: off H021 #}
