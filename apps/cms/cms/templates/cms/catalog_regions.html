@@ -1,0 +1,56 @@
+{% load dsfr_tags wagtailcore_tags %}
+{% comment %}
+  Ce qui change avec les filtres, dans la page complète et dans la réponse partielle
+  (cms/catalog_fragment.html) : cms/catalog_filters.js remplace chaque bloc data-catalog-region.
+{% endcomment %}
+<div data-catalog-region="breadcrumbs">
+  {% include "sites_conformes_core/blocks/breadcrumbs.html" %}
+</div>
+{% if page.show_title %}
+  <h1 data-catalog-region="title">
+    {{ page.title }}
+    {% include "sites_conformes_core/blocks/page_visibility.html" %}
+  </h1>
+{% endif %}
+
+{% include "sites_conformes_core/blocks/messages.html" %}
+
+{% if current_category.description %}
+  <div class="fr-mb-4w" data-catalog-region="description">
+    {{ current_category.description|richtext }}
+  </div>
+{% elif catalog_fragment %}
+  {% comment %}
+    Le contenu de la page ne change pas d'un filtre à l'autre : la réponse partielle ne le refait
+    pas, cms/catalog_filters.js garde celui affiché.
+  {% endcomment %}
+  <div class="fr-mb-4w" data-catalog-region="description" data-catalog-keep="body"></div>
+{% else %}
+  <div class="fr-mb-4w" data-catalog-region="description" data-catalog-body>
+    {{ page.body }}
+  </div>
+{% endif %}
+
+{# Filtres en une ligne au-dessus des résultats, trois cartes par ligne sur grand écran. #}
+{% if page.show_filters %}
+  {% include "cms/catalog_filters.html" %}
+  {# Annonce le nombre de résultats après chaque mise à jour sur place (RGAA 7.5). #}
+  <p class="fr-sr-only" id="catalog-results-status" role="status" aria-live="polite"></p>
+  <hr>
+{% endif %}
+
+<div id="posts-list" class="fr-mb-4w" data-catalog-region="results">
+  <h2 class="fr-text--md fr-text--bold fr-mb-3w" id="catalog-results-count" tabindex="-1">
+    {% with count=paginator.count %}{{ count }} résultat{% if count > 1 %}s{% endif %}{% endwith %}
+  </h2>
+  {% if paginator.count %}
+    <div class="fr-grid-row fr-grid-row--gutters">
+      {% include "sites_conformes_core/blocks/catalog_index_entries_list.html" %}
+    </div>
+    {% if entries.paginator.num_pages > 1 %}
+      <div class="fr-container fr-grid-row fr-grid-row--center fr-mt-6w">{% dsfr_pagination entries %}</div>
+    {% endif %}
+  {% else %}
+    {% include "cms/catalog_no_results.html" %}
+  {% endif %}
+</div>

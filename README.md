@@ -22,7 +22,7 @@ Monorepo de l'écosystème [plusfraisautravail.beta.gouv.fr](https://plusfraisau
 ## Stack technique
 
 - **Frontends :** npm workspaces, Vite, React 19, TypeScript, [`@codegouvfr/react-dsfr`](https://github.com/codegouvfr/react-dsfr).
-- **CMS et API :** Python 3.12, [`uv`](https://docs.astral.sh/uv/), Django, Wagtail ([Sites Conformes](https://github.com/numerique-gouv/sites-conformes)), Django Ninja, [`meteole`](https://pypi.org/project/meteole/).
+- **CMS et API :** Python 3.15, [`uv`](https://docs.astral.sh/uv/), Django, Wagtail ([Sites Conformes](https://github.com/numerique-gouv/sites-conformes)), Django Ninja, [`meteole`](https://pypi.org/project/meteole/).
 - **Infra :** OpenTofu -> Scaleway (buckets Object Storage, Serverless Containers, Container Registry). État stocké sur Scaleway Object Storage (backend compatible S3).
 - **CI/CD :** GitHub Actions, filtrées par chemin pour chaque app.
 
@@ -30,7 +30,7 @@ Monorepo de l'écosystème [plusfraisautravail.beta.gouv.fr](https://plusfraisau
 
 ### Prérequis
 - Node 22+
-- Python 3.12+ et [`uv`](https://docs.astral.sh/uv/)
+- Python 3.15 et [`uv`](https://docs.astral.sh/uv/)
 
 ### Frontends
 ```bash

@@ -1,0 +1,25 @@
+{% load i18n %}
+{# <title> des pages catalogue : la page complète et la réponse partielle (cms/catalog_fragment.html). #}
+  <title>
+    {{ page.seo_title|default:page.title }}
+    {% if current_category %}
+      — {% translate "Category:" %} {{ current_category }}
+    {% endif %}
+    {% if current_tags %}
+      — {% translate "Tags:" %}
+      {% for tag in current_tags %}
+        {{ tag.name }}
+        {% if not forloop.last %},{% endif %}
+      {% endfor %}
+    {% endif %}
+    {% if current_author %}
+      - {% translate "Author:" %} {{ current_author }}
+    {% endif %}
+    {% if current_source %}
+      - {% translate "Source:" %} {{ current_source }}
+    {% endif %}
+
+    {% if paginator.num_pages > 1 %}- Page {{ entries.number }}  / {{ paginator.num_pages }}{% endif %}
+
+    — {{ settings.sites_conformes_core.CmsDsfrConfig.site_title }}
+  </title>

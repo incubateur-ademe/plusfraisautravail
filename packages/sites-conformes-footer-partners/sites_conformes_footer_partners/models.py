@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from modelcluster.fields import ParentalKey
 from modelcluster.models import ClusterableModel
@@ -72,6 +73,16 @@ class FooterPartnersSettings(ClusterableModel, BaseSiteSetting):
         InlinePanel("sub_partners", label=_("Other partners")),
         FieldPanel("logo_height"),
     ]
+
+    @cached_property
+    def partner_logos(self):
+        """The sub partners with their logo image, in one query. The footer reads them several
+        times per page; ``sub_partners.all`` is a new query each time, then one per logo."""
+        partners = self.sub_partners.all()
+        # A saved setting gives a queryset; one being edited, modelcluster's in-memory list.
+        if hasattr(partners, "select_related"):
+            partners = partners.select_related("logo")
+        return list(partners)
 
     class Meta:
         verbose_name = _("Footer partners")

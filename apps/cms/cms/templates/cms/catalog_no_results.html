@@ -1,0 +1,12 @@
+{% load catalog_filters %}
+{# Aucune page : avec des filtres, on propose de les retirer. #}
+<div class="fr-alert fr-alert--info">
+  <h3 class="fr-alert__title">Aucun résultat</h3>
+  {% if category_filters.current or selected_tag_slugs %}
+    <p>Aucune page ne correspond à ces filtres. Essayez d'en retirer, ou
+      <a class="fr-link" href="{% reset_filters_url %}">réinitialisez les filtres</a>.
+    </p>
+  {% else %}
+    <p>Aucune page n'est encore publiée ici.</p>
+  {% endif %}
+</div>

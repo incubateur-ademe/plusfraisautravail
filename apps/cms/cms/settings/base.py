@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 import dj_database_url
 import sentry_sdk
 from dotenv import load_dotenv
+from sentry_sdk.integrations.django import DjangoIntegration
 
 load_dotenv()
 
@@ -73,7 +74,10 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    # First: answers 304 to a revalidation before any other work (cms/site_version.py).
+    # Outermost: times everything below it (cms/server_timing.py).
+    "cms.server_timing.ServerTimingMiddleware",
+    # Right after the timer: answers 304 to a revalidation before any other
+    # work (cms/site_version.py).
     "cms.site_version.SiteVersionMiddleware",
     # Outside the session and CSRF middlewares, to see the cookies they set.
     "sites_conformes.core.middleware.PublicCacheMiddleware",
@@ -83,6 +87,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # ?_profile=1 for a logged-in superuser: where the request spent its time (cms/profiling.py).
+    "cms.profiling.ProfileMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "wagtail.contrib.redirects.middleware.RedirectMiddleware",
@@ -139,6 +145,16 @@ CACHES = {
     "pfat_api": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "pfat_api_cache",
+    },
+    # Rendered catalogue pages for anonymous visitors, one per filter combination
+    # and site version (cms/pages/catalog.py). Shared by every worker and instance:
+    # a combination is rendered once, not once per process. Its own table, so that
+    # culling it never drops an alert snapshot. `createcachetable` in manage_jobs.sh.
+    "catalog": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "pfat_catalog_cache",
+        "TIMEOUT": 86400,  # the site version changes every day anyway
+        "OPTIONS": {"MAX_ENTRIES": 2000},
     },
 }
 
@@ -318,9 +334,12 @@ POSTHOG_KEY = os.environ.get("POSTHOG_KEY", "")
 # Sentry: errors, performance traces and logs (std logging, INFO and up).
 # The SDK reads SENTRY_DSN from the env; no DSN = disabled (dev, CI).
 # send_default_pii stays off: no IPs, cookies or user emails leave the site.
+# No middleware or signal spans: wrapping them cost a few ms on every catalogue render, traced or
+# not. The view, templates and SQL queries are still traced.
 sentry_sdk.init(
     traces_sample_rate=float(os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "0.1")),
     enable_logs=True,
+    integrations=[DjangoIntegration(middleware_spans=False, signals_spans=False)],
 )
 
 # sites_conformes reads this for {% canonical_url %}.

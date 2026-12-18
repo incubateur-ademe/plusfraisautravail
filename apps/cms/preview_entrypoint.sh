@@ -41,6 +41,9 @@ run -c "UPDATE wagtailcore_pageviewrestriction SET password = gen_random_uuid() 
 # manage_jobs.sh: remove it with the command.
 python manage.py renumber_migrations
 python manage.py migrate --noinput
+# The database cache tables, as in manage_jobs.sh: one added by the pull request
+# is not in the dump.
+python manage.py createcachetable
 # Nobody of the dump can log in (their passwords are unusable): one account for
 # the reviewers, whose password is generated for this preview
 # (infra/envs/preview; read it with `just preview-admin-password <number>`).

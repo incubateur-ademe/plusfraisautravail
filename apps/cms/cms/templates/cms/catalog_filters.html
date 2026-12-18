@@ -1,0 +1,98 @@
+{% load i18n wagtailcore_tags catalog_filters %}
+{% comment %}
+  Filtres des pages catalogue (maquette du ticket Notion « Revoir les filtres dans les pages
+  catalogues ») : un titre, les listes en une ligne au-dessus des résultats avec « Réinitialiser
+  les filtres » au bout, toujours affiché, puis les filtres actifs, chacun retirable.
+  - Sélection multiple : une liste par groupe de catégories (CategoryFilters.rows de
+    sites-conformes), celle des étiquettes, puis, en fin de ligne pour que les autres ne bougent
+    pas, « Sous-catégories de … » pour chaque catégorie cochée qui en a.
+  - Sélection unique : une seule liste pour toutes les catégories (un seul groupe de boutons
+    radio), puis celle des étiquettes.
+
+  Le DSFR livré par django-dsfr (v1.14) n'a pas encore la « liste déroulante riche » : chaque liste
+  est faite de composants DSFR existants, un bouton à l'allure de .fr-select qui déplie
+  (.fr-collapse, géré par le JS du DSFR) une liste de cases à cocher ou de boutons radio.
+  Avec JS (cms/catalog_filters.js), chaque choix met à jour les résultats sur place : les blocs
+  data-catalog-region sont remplacés par ceux de la page chargée en arrière-plan. Sans JS, les
+  listes restent dépliées et « Appliquer les filtres » envoie le formulaire. Les URL restent
+  ?category=a&category=b&tag=c#posts-list.
+  Sans JS, décocher une catégorie ne décoche pas ses sous-catégories : une sous-catégorie restée
+  cochée recoche son parent côté serveur (comme en amont), il faut la décocher aussi.
+{% endcomment %}
+<form method="get"
+      action="{% pageurl page %}#posts-list"
+      class="pfat-catalog-filters fr-mb-3w"
+      aria-labelledby="catalog-filters-title"
+      data-catalog-region="filters">
+  <h2 class="fr-h6 fr-mb-2w" id="catalog-filters-title">Filtrer les résultats</h2>
+  <div class="fr-grid-row fr-grid-row--gutters">
+    {% if page.filter_by_category and category_filters.has_filters %}
+      {% if page.filter_selection == page.SINGLE_FILTER %}
+        {% with single=category_filters|single_choice_dropdown %}
+          {% include "cms/catalog_filter_dropdown.html" with name="category" key="all" group_label=single.label count=single.count all_checked=single.count|yesno:",True" %}
+        {% endwith %}
+      {% else %}
+        {% with dropdowns=category_filters|multiple_choice_dropdowns %}
+          {% for dropdown in dropdowns.0 %}
+            {% include "cms/catalog_filter_dropdown.html" with name="category" key=dropdown.key group_label=dropdown.label chips=dropdown.chips count=dropdown.chips|checked_count %}
+          {% endfor %}
+          {% if tags and page.filter_by_tag %}
+            {% include "cms/catalog_filter_tags.html" %}
+          {% endif %}
+          {# Les sous-catégories en fin de ligne : les autres listes ne bougent pas. #}
+          {% for dropdown in dropdowns.1 %}
+            {% include "cms/catalog_filter_dropdown.html" with name="category" key=dropdown.key group_label=dropdown.label chips=dropdown.chips count=dropdown.chips|checked_count %}
+          {% endfor %}
+        {% endwith %}
+      {% endif %}
+    {% else %}
+      {# Sans filtre de catégorie, les catégories cochées par un lien suivent le formulaire. #}
+      {% for category in category_filters.selected %}<input type="hidden" name="category" value="{{ category.slug }}">{% endfor %}
+    {% endif %}
+
+    {% if tags and page.filter_by_tag %}
+      {% if page.filter_selection == page.SINGLE_FILTER or not page.filter_by_category or not category_filters.has_filters %}
+        {% include "cms/catalog_filter_tags.html" %}
+      {% endif %}
+    {% else %}
+      {% for tag_slug in selected_tag_slugs %}<input type="hidden" name="tag" value="{{ tag_slug }}">{% endfor %}
+    {% endif %}
+
+    {# Au bout de la ligne ; sous les listes s'il n'y a plus la place. #}
+    <div class="fr-col-12 fr-col-md pfat-catalog-filters__reset">
+      <a class="fr-link fr-link--icon-left fr-icon-refresh-line" href="{% reset_filters_url %}">Réinitialiser les filtres</a>
+    </div>
+  </div>
+  {# Sans JS seulement : avec, chaque choix s'applique tout de suite. #}
+  <div class="pfat-catalog-filters__submit fr-mt-2w">
+    <button type="submit" class="fr-btn">Appliquer les filtres</button>
+  </div>
+</form>
+
+{# Le DSFR retire une étiquette supprimable du DOM au clic, avant que son formulaire parte : #}
+{# sans ce garde-fou (dans la page, indépendant de cms/catalog_filters.js), rien ne se passerait #}
+{# si le script des filtres manque. Script en ligne : si une CSP est ajoutée, il lui faudra #}
+{# 'unsafe-inline' ou un nonce (ou ce garde-fou dans un fichier chargé avant le DSFR). #}
+<script>
+  document.addEventListener("click", function (event) {
+    if (event.target.closest && event.target.closest(".pfat-catalog-active__form .fr-tag--dismiss")) event.stopPropagation();
+  }, true);
+</script>
+{% active_filters as filters %}
+<div class="pfat-catalog-active" data-catalog-region="active">
+  {% if filters %}
+    <p class="fr-sr-only" id="catalog-active-filters-title">Filtres actifs</p>
+    {# Étiquettes supprimables du DSFR (<button>) : chacune envoie, même sans JS, un petit formulaire #}
+    {# avec les autres filtres. #}
+    <ul class="fr-tags-group" aria-labelledby="catalog-active-filters-title">
+      {% for filter in filters %}
+        <li>
+          <form method="get" action="{% pageurl page %}#posts-list" class="pfat-catalog-active__form">
+            {% for key, value in filter.params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            <button type="submit" class="fr-tag fr-tag--dismiss" aria-label="Retirer {{ filter.label }}">{{ filter.label }}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</div>
