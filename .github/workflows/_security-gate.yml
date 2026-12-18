@@ -185,6 +185,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github
 
+      # gate.preview false: no preview nor window, the fix merges once the CI
+      # passes and production runs main. Production is smoke-tested after the
+      # rollout, as after every deployment of the CMS.
+      - name: Mode
+        id: mode
+        run: echo "preview=$(jq -r '.gate.preview // true' .github/security.json)" >> "$GITHUB_OUTPUT"
+
       # The required check of main's ruleset, on this exact commit. A failure
       # is not worked around: a vulnerability in another package (Trivy) blocks
       # the fix too, and the message says which.
@@ -248,6 +255,7 @@ jobs:
 
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
+        if: ${{ steps.mode.outputs.preview == 'true' }}
         with:
           client-id: ${{ vars.SECURITY_APP_CLIENT_ID }}
           private-key: ${{ secrets.SECURITY_APP_PRIVATE_KEY }}
@@ -258,6 +266,7 @@ jobs:
       # With the App's token: a label set with GITHUB_TOKEN would not start
       # preview.yml.
       - name: Deploy the preview
+        if: ${{ steps.mode.outputs.preview == 'true' }}
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
@@ -268,6 +277,7 @@ jobs:
       # and where; the healthz of that URL must answer this commit's build.
       - name: Wait for the preview of this commit
         id: preview
+        if: ${{ steps.mode.outputs.preview == 'true' }}
         run: |
           set -euo pipefail
           minutes=$(jq -r .preview.timeout_minutes .github/security.json)
@@ -297,6 +307,7 @@ jobs:
           exit 1
 
       - name: Window
+        if: ${{ steps.mode.outputs.preview == 'true' }}
         env:
           URL: ${{ steps.preview.outputs.url }}
         run: |
@@ -315,10 +326,12 @@ jobs:
           done
 
       - name: Ready (phase 1)
+        env:
+          CHECKED: ${{ steps.mode.outputs.preview == 'true' && ', preview sans erreur pendant la fenêtre' || '' }}
         run: |
           set -euo pipefail
           [ "$(jq -r .gate.auto_merge .github/security.json)" = false ] || exit 0
-          .github/security/pr-comment.sh "$PR" "🛡️ **Prête** : éligible, CI verte, prod sur \`main\`, preview sans erreur pendant la fenêtre (commit \`${HEAD_SHA::12}\`). Fusion humaine pour l’instant (gate.auto_merge à false). $RUN"
+          .github/security/pr-comment.sh "$PR" "🛡️ **Prête** : éligible, CI verte, prod sur \`main\`$CHECKED (commit \`${HEAD_SHA::12}\`). Fusion humaine pour l’instant (gate.auto_merge à false). $RUN"
           .github/security/notify.sh "✅ Correctif $SUMMARY prêt à fusionner : $PR_URL"
 
       # A new token: the first one, an hour old after the preview and the
@@ -338,11 +351,12 @@ jobs:
       - name: Merge
         env:
           APP_TOKEN: ${{ steps.merge_app.outputs.token }}
+          AFTER: ${{ steps.mode.outputs.preview == 'true' && 'après la fenêtre' || 'après la CI, sans preview (gate.preview à false)' }}
         run: |
           set -euo pipefail
           [ "$(jq -r .gate.auto_merge .github/security.json)" = true ] || exit 0
           GH_TOKEN=$APP_TOKEN gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"
-          .github/security/pr-comment.sh "$PR" "🛡️ Fusionnée automatiquement après la fenêtre (commit \`${HEAD_SHA::12}\`). $RUN"
+          .github/security/pr-comment.sh "$PR" "🛡️ Fusionnée automatiquement $AFTER (commit \`${HEAD_SHA::12}\`). $RUN"
           .github/security/notify.sh "🚀 Correctif $SUMMARY fusionné, déploiement en cours : $PR_URL"
 
       - name: Say so when the window was cancelled
