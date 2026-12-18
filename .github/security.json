@@ -47,7 +47,7 @@
   },
   "gate": {
     "$comment": "auto_merge false (phase 1): the gate says a pull request is ready and a human merges it. true (phase 2): the gate merges it after the window.",
-    "auto_merge": false,
+    "auto_merge": true,
     "ci_check": "✅ CI",
     "ci_timeout_minutes": 45,
     "deploy_wait_minutes": 30,
