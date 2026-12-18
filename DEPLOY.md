@@ -161,7 +161,7 @@ A CMS deploy runs, in order:
 1. **A manual backup of the database** (`.github/scripts/scw-db-backup.sh`, `just db-backup` by hand), kept 14 days. The automatic ones are daily: this one is the state just before the migrations. If it fails, nothing is deployed.
 2. **The migrations**, in the private `cms-manage` container, with the new image. If one fails, the current CMS stays in place.
 3. **The rollout**, which waits until `/healthz/` answers the new build.
-4. **Smoke tests through the public hostname** (`.github/security/smoke.sh`, `just smoke`): home, a content page, the admin login form, a 404, and no Django error page. Pages and markers are in `.github/security.json`.
+4. **Smoke tests through the public hostname** (`.github/security/smoke.sh`, `just smoke`): home, a random page of the sitemap, the admin login form, a 404, and no Django error page. Pages and markers are in `.github/security.json`.
 
 A failed step posts to Discord (`SECURITY_WEBHOOK_URL`).
 

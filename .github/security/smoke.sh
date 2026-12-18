@@ -26,9 +26,20 @@ trap 'rm -f "$body"' EXIT
 
 # One check, from its JSON. Prints a line per failure, returns 1 on any.
 check() {
-    local check=$1 name path expected url status failed=0
+    local check=$1 name path sitemap expected url status failed=0
     name=$(jq -r .name <<< "$check")
-    path=$(jq -r .path <<< "$check")
+    path=$(jq -r '.path // empty' <<< "$check")
+    sitemap=$(jq -r '.sitemap // empty' <<< "$check")
+    if [ -n "$sitemap" ]; then
+        # Its URLs name the production domain, even on a preview (the Wagtail
+        # Site of the dump): only their path is kept, on the base tested.
+        path=$(curl -fsS --max-time "$timeout" "$base$sitemap" | grep -oE '<loc>[^<]+</loc>' |
+            sed -E 's#</?loc>##g; s#^https?://[^/]+##' | awk 'BEGIN { srand() } { a[NR] = $0 } END { if (NR) print a[int(rand() * NR) + 1] }' || true)
+        if [ -z "$path" ]; then
+            echo "  ✗ $name: no page found in $sitemap"
+            return 1
+        fi
+    fi
     expected=$(jq -r .status <<< "$check")
     # Random, so neither the proxy nor a browser cache answers in place of the CMS.
     url="$base$path?smoke=$(date +%s)$RANDOM"
