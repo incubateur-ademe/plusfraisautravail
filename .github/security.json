@@ -1,0 +1,44 @@
+{
+  "$comment": "The one place for the values of the security-update circuit (docs/security-updates.md). Scripts and workflows read them from here; none is repeated elsewhere, so the circuit can move to a shared repository with this file as its only input.",
+  "production": {
+    "url": "https://plusfraisautravail.beta.gouv.fr"
+  },
+  "smoke": {
+    "$comment": "Run on production after each CMS rollout, and on the preview of a security pull request. A random query parameter is added to every path, past any cache. `contains`: every string must be in the body. `forbidden` applies to every page: a Django or server error rendered with any status.",
+    "attempts": 3,
+    "retry_delay_seconds": 30,
+    "timeout_seconds": 30,
+    "checks": [
+      { "name": "health", "path": "/healthz/", "status": 200 },
+      { "name": "home", "path": "/", "status": 200, "contains": ["Plus frais au travail</title>"] },
+      {
+        "name": "content page",
+        "path": "/reglementation/",
+        "status": 200,
+        "contains": ["Connaître la réglementation", "Plus frais au travail</title>"]
+      },
+      {
+        "name": "admin login",
+        "path": "/cms-admin/login/",
+        "status": 200,
+        "contains": ["class=\"login-form\"", "name=\"password\""]
+      },
+      {
+        "name": "unknown page",
+        "path": "/smoke-test-missing-page/",
+        "status": 404,
+        "contains": ["<h1>Page non trouvée</h1>"]
+      }
+    ],
+    "forbidden": [
+      "Traceback (most recent call last)",
+      "Server Error (500)",
+      "<title>Erreur 500",
+      "DisallowedHost",
+      "OperationalError",
+      "ProgrammingError",
+      "TemplateDoesNotExist",
+      "ImproperlyConfigured"
+    ]
+  }
+}

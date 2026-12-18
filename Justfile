@@ -296,6 +296,16 @@ state-passphrase:
     scw secret secret protect "$id" > /dev/null
     echo "$name created. Keep a copy in the team's password manager: \`just secrets-show state-passphrase\`."
 
+# Back the production database up now, as each CMS deploy does before its
+# migrations, and print how long it took. Expires after 14 days.
+db-backup:
+    .github/scripts/scw-db-backup.sh cms-prod cms "manual-$(date -u +%Y%m%dT%H%M%SZ)"
+
+# Smoke tests of a CMS (.github/security.json): production by default, or a
+# preview's URL. BUILD (sha-<commit>) also checks what /healthz/ serves.
+smoke url="" build="":
+    .github/security/smoke.sh "{{ if url == "" { `jq -r .production.url .github/security.json` } else { url } }}" "{{build}}"
+
 # Print the password of the `preview` admin account of a pull request's preview
 # (infra/envs/preview). The login is `preview`, at <preview URL>/cms-admin/.
 preview-admin-password pr:
