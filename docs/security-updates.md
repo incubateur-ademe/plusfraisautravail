@@ -36,8 +36,8 @@ push to main ──► cd.yml ──► backup ──► migrations ──► ro
 ### Phases
 
 - **Phase 0** (done): backup before migrations, smoke tests of production, Discord, actions pinned by SHA, Renovate's `minimumReleaseAge`.
-- **Phase 1** (now): watch, gate, preview and window. `gate.auto_merge` is `false`: the gate says "ready" and a human merges.
-- **Phase 2**, after a few real advisories went through phase 1 as expected: set `gate.auto_merge` to `true` in `.github/security.json`, in a pull request. The gate reads it from main, so a pull request cannot turn it on for itself.
+- **Phase 1**: watch, gate, preview and window. `gate.auto_merge` is `false`: the gate says "ready" and a human merges.
+- **Phase 2** (now), after a few real advisories went through phase 1 as expected: set `gate.auto_merge` to `true` in `.github/security.json`, in a pull request. The gate reads it from main, so a pull request cannot turn it on for itself.
 
 ## Measurements
 
