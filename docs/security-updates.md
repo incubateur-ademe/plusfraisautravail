@@ -26,7 +26,7 @@ hourly watch, every 15 min Tue/Wed 11-17 UTC ◄──────────�
                                    │
 pull request by Renovate or the App ──► gate (pull_request_target, main's code, the PR read as data)
   ├─ not eligible ──► comment with the reasons, Discord if it is a security PR ──► human
-  └─ eligible ──► ✅ CI green ──► production runs main ──► the gate merges (App), Discord 🚀
+  └─ eligible ──► Discord warning ──► ✅ CI green ──► production runs main ──► soak ──► re-check ──► the gate merges (App), Discord 🚀
                     (gate.preview true: preview of this commit and smoke tests every 2 min for 10 min,
                      Discord with the cancel link, before the merge; gate.auto_merge false: "ready", a human merges)
                                    │
@@ -89,18 +89,24 @@ A pull request is **eligible** only if all of these hold:
 6. Every other package that changes is a dependency of the fixed package (a grouped update cannot ride along), and was published at least 24 h ago (`companions.min_age_hours`).
 7. Every changed package has a wheel for the image (pure Python, or CPython Linux x86-64): nothing is built from sources.
 8. No changed package adds a migration: the migration files of its old and new wheels, downloaded from PyPI and read as zips, are the same.
+9. No changed release is yanked on PyPI.
+10. **Django: its signed checksums.** Every file the lock pins for the new Django is listed, with the same sha256, in that release's checksum file on djangoproject.com, PGP-signed by one of the release managers' keys pinned in `trusted.django.signatures` (`.github/security/keys/django.asc`). A hijacked PyPI account is then not enough: the attacker would also need a release manager's private key. `gpgv` writes out only the text it verified, and only that text is read. Wagtail publishes no signature (nor do Django or Wagtail publish PEP 740 attestations on PyPI): its fixes wait instead (`gate.soak_minutes`).
 
 Otherwise the gate comments with the reasons, and notifies Discord if it is a security pull request. It comments once and edits that comment at each run.
 
 Then, for an eligible one, with the App's token:
 
+0. **Warning** on Discord, with the run's link to cancel it, and when the merge may happen at the earliest.
 1. **✅ CI** must pass on this commit.
 2. **Production must run `main`**: the 🚀 Deploy job of the latest `cd.yml` run on `main` that reached it succeeded, and nothing of the CMS changed on `main` since. Otherwise merging would also ship what was not deployed. A deployment in progress is waited for. Not the deployments of the `cms` environment: the image build and the nightly e2e dump create some too.
 3. **Preview** (skipped when `gate.preview` is `false`, the current setting: only Django and Wagtail fixes are ever eligible, so they merge once the CI passes and production runs main; production is smoke-tested after the rollout): the gate sets the `preview` label (with the App's token: a label set by `GITHUB_TOKEN` would not start `preview.yml`), and waits until the preview serves this commit. A preview is the CMS of the pull request on a copy of the anonymised production database, migrations included. The gate finds the preview's URL in `preview.yml`'s comment, and only tests a URL of a Scaleway container (`preview.url_pattern`): any workflow can comment as `github-actions[bot]`.
 
    This starts, without a person, a container running the new upstream release, with a database user on the production instance and the anonymised dump. Accepted: the pull request can only change the lock, to a security release of Django or Wagtail and the dependencies it needs, all from PyPI with the hashes PyPI lists; the same code reaches production minutes later anyway.
 4. **Window** (skipped too when `gate.preview` is `false`): smoke tests of the preview every 2 min for 10 min (`window`), with a Discord message carrying the run's link. **To stop a fix, click "Cancel workflow" on that run.** Without a window, the only way to stop a fix is to cancel the gate's run, or close the pull request, while it waits for the CI.
-5. **Merge**, `gate.auto_merge` `true`: `gh pr merge --squash --match-head-commit`, as the App, with a fresh token, then Discord 🚀. A direct merge and not auto-merge: auto-merge would stay on after a later push by Renovate and merge a commit the gate never saw. `--match-head-commit` refuses a commit pushed while the gate ran, and the ruleset still refuses a merge its checks do not allow. Every run of the gate also turns off any auto-merge left on the pull request. With `gate.auto_merge` `false`: comment and Discord "ready to merge", a human merges.
+5. **Soak**: no merge before the upload of each trusted release plus `gate.soak_minutes` (Django 0, its checksums are signed; Wagtail 60 min). In the 2026 PyPI takeovers (LiteLLM, Telnyx), the malicious releases were quarantined within 2 h 30 to 3 h 45.
+6. **Re-check**, just before the merge: the decision is computed again from the same files, with fresh advisories and PyPI facts (a yanked release, a new advisory), and main's lock and manifest must not have changed since the pull request's base (the merge would combine two locks the gate never judged).
+7. **Pause**: an open issue labelled `sécurité-pause` (`gate.pause_label`), written by a member, holds back every automatic merge: the gate says "ready" instead. Close the issue to resume. A label never lets anything through, it can only hold merges back.
+8. **Merge**, `gate.auto_merge` `true`: `gh pr merge --squash --match-head-commit`, as the App, with a fresh token, then Discord 🚀. A direct merge and not auto-merge: auto-merge would stay on after a later push by Renovate and merge a commit the gate never saw. `--match-head-commit` refuses a commit pushed while the gate ran, and the ruleset still refuses a merge its checks do not allow. Every run of the gate also turns off any auto-merge left on the pull request. With `gate.auto_merge` `false`: comment and Discord "ready to merge", a human merges.
 
 The preview is then destroyed by `preview.yml`'s nightly cleanup, a day after the pull request is closed.
 
@@ -142,6 +148,7 @@ Without the App, the watch still opens issues and notifies, and the gate still c
 
 - Main's ruleset `main`: pull request, `✅ CI`, signed commits, CodeQL, with `main` as its target. The App needs no bypass: it merges like a person would, once the checks pass, and the squash commit GitHub makes is signed.
 - **Actions policy** (Settings → Actions → Policies): GitHub blocks `pull_request_target` on public repositories by default, and the gate then fails at startup ("workflow file issue"). The policy « Gate de sécurité : pull_request_target » allows that event for `.github/workflows/security-gate.yml` only, and only when `renovate[bot]` or `pfat-securite[bot]` triggers it.
+- **Django's release managers**: when a release is signed by a key not in `trusted.django.signatures.fingerprints`, the fix goes to a human. Check the new key against the release manager's GitHub account and Django's announcement, then add its fingerprint and the key (`curl https://github.com/<login>.gpg`, `gpg --armor --export-options export-minimal --export <fingerprint>`) to `.github/security/keys/django.asc`, in a pull request.
 - Renovate stays Mend's hosted App: `renovate.json` holds `minimumReleaseAge` (3 days, 7 for npm), which security pull requests skip.
 
 ## Rolling back

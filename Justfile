@@ -330,10 +330,20 @@ security-check pr:
     export GH_TOKEN="${GH_TOKEN:-$(gh auth token)}"
     sec advisories --lock "$dir/base.lock" --lock "$dir/head.lock" > "$dir/advisories.json"
     sec release-info --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" > "$dir/releases.json"
+    # The maintainers' signed checksums, as the gate verifies them (needs gpgv).
+    mkdir -p "$dir/signed"
+    sec signatures --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" | jq -c '.[]' | while read -r sig; do
+      pkg=$(jq -r .package <<< "$sig"); url=$(jq -r .url <<< "$sig")
+      gpg --dearmor < "$(jq -r --arg p "$pkg" '.trusted[$p].signatures.keyring' .github/security.json)" > "$dir/keyring.gpg"
+      curl -sSfL --max-time 30 -o "$dir/checksums.asc" "$url" &&
+        gpgv --keyring "$dir/keyring.gpg" --status-fd 3 --output "$dir/signed/$pkg.txt" "$dir/checksums.asc" 3> "$dir/status" 2> /dev/null &&
+        awk '$2 == "VALIDSIG" { print $NF }' "$dir/status" > "$dir/signed/$pkg.fpr" || rm -f "$dir/signed/$pkg."*
+    done
     sec eligibility --files "$dir/files.txt" --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" \
       --base-manifest "$dir/base.toml" --head-manifest "$dir/head.toml" \
       --advisories "$dir/advisories.json" --releases "$dir/releases.json" --commits "$dir/commits.json" \
-      --author "$(jq -r .authors.renovate .github/security.json)" --author "${SECURITY_APP_BOT_LOGIN:-pfat-securite[bot]}"
+      --author "$(jq -r .authors.renovate .github/security.json)" --author "${SECURITY_APP_BOT_LOGIN:-pfat-securite[bot]}" \
+      --signed-dir "$dir/signed"
 
 # Run the security watch now, on GitHub (it opens issues and fix pull requests).
 security-watch:

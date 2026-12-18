@@ -310,6 +310,7 @@ class Release:
     has_wheel: bool
     wheel_url: str | None
     files: list[str] = field(default_factory=list)  # "sha256:<digest> <url>" of every file
+    yanked: bool = False  # any of its files yanked on PyPI
 
 
 class UvPyPI:
@@ -393,6 +394,7 @@ class UvPyPI:
             bool(wheels),
             wheels[0]["url"] if wheels else None,
             [f"sha256:{f['digests']['sha256']} {f['url']}" for f in files],
+            any(f.get("yanked") for f in files),
         )
 
     def series_releases(self, package: str) -> list[str]:
@@ -746,6 +748,61 @@ def lock_diff(base: dict[str, dict[str, dict]], head: dict[str, dict[str, dict]]
     }
 
 
+def signed_checksums(text: str) -> set[tuple[str, str]]:
+    """(file name, sha256) of the SHA256 section of a Django checksum file:
+    the text gpgv verified and wrote out, never the downloaded file itself
+    (anything outside the signed part would be read too)."""
+    out: set[tuple[str, str]] = set()
+    section = False
+    for line in text.splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64})\s+(\S+)\s*", line)
+        if m:
+            if section:
+                out.add((m.group(2), m.group(1)))
+        elif line.strip() and not re.fullmatch(r"=+", line.strip()):
+            # Any other text ends a section: a heading, or a paragraph.
+            section = line.strip() == "SHA256 checksums"
+    return out
+
+
+def signature_reasons(config: dict, name: str, new: str, entry: dict, signed: dict | None) -> list[str]:
+    """For a trusted package whose maintainers sign their checksums: every file
+    the lock pins must be listed, with the same sha256, in the checksum file of
+    that version, signed by one of the pinned keys. PyPI alone is one account
+    to take over; the signing key is a second, separate one."""
+    sig = config["trusted"].get(name, {}).get("signatures")
+    if not sig:
+        return []
+    got = (signed or {}).get(name) or {}
+    allowed = {f.upper() for f in sig["fingerprints"]}
+    if not got.get("text"):
+        return [f"{name} {new}: no checksum file with a valid signature ({sig['type']})"]
+    if (got.get("fingerprint") or "").upper() not in allowed:
+        return [f"{name} {new}: checksum file signed by an unknown key {got.get('fingerprint')}"]
+    listed = signed_checksums(got["text"])
+    pinned = {
+        (h.split(" ", 1)[1].rsplit("/", 1)[-1], h.split(" ", 1)[0].removeprefix("sha256:"))
+        for h in UvPyPI.hashes(entry)
+    }
+    missing = sorted(f for f, _ in pinned - listed)
+    if not pinned or missing:
+        return [f"{name} {new}: files not in its signed checksums: {', '.join(missing) or 'none pinned'}"]
+    return []
+
+
+def merge_after(config: dict, changed: list[dict], releases: dict[str, dict]) -> str | None:
+    """When an eligible fix may merge: the upload of each trusted release plus
+    its gate.soak_minutes. A hijacked release is usually pulled from PyPI
+    within hours; the soak gives that time, and a person time to look."""
+    soak = config.get("gate", {}).get("soak_minutes", {})
+    times = []
+    for c in changed:
+        uploaded = (releases.get(c["name"]) or {}).get("uploaded")
+        if c["name"] in config["trusted"] and uploaded:
+            times.append(_dt(uploaded) + timedelta(minutes=int(soak.get(c["name"], 0))))
+    return max(times).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
+
+
 def eligibility(
     config: dict,
     files: list[str],
@@ -759,6 +816,7 @@ def eligibility(
     commits: list[dict] | None = None,
     authors: set[str] | None = None,
     headers_equal: bool = True,
+    signed: dict | None = None,
 ) -> dict:
     """Whether a pull request can ship by itself. Every input is data read by
     the workflow from the pull request or from upstream: nothing of the pull
@@ -830,6 +888,8 @@ def eligibility(
             unknown = UvPyPI.hashes(entry) - set(rel.get("files", []))
             if unknown:
                 reasons.append(f"{name} {new}: the lock pins files PyPI does not list for it")
+            if rel.get("yanked"):
+                reasons.append(f"{name} {new}: yanked on PyPI")
             if not rel.get("has_wheel"):
                 reasons.append(f"{name} {new}: no wheel, it would be built from its sources")
             new_migrations = sorted(
@@ -838,6 +898,7 @@ def eligibility(
             if new_migrations:
                 reasons.append(f"{name} {new} adds migrations: {', '.join(new_migrations)}")
         if name in trusted:
+            reasons += signature_reasons(config, name, new, entry, signed)
             was = [
                 a
                 for a, v in base_hits
@@ -894,6 +955,7 @@ def eligibility(
     return {
         "eligible": not reasons,
         "reasons": reasons,
+        "merge_after": merge_after(config, diff["changed"], releases),
         "changed": diff["changed"],
         "fixed": fixed,
         "companions": companions,
@@ -1015,6 +1077,15 @@ def load_config(path: str) -> dict:
     return strip(_json(path))
 
 
+def _signed(directory: str, packages: set[str]) -> dict:
+    out = {}
+    for name in packages:
+        text, fpr = (os.path.join(directory, f"{name}.{ext}") for ext in ("txt", "fpr"))
+        if os.path.exists(text) and os.path.exists(fpr):
+            out[name] = {"text": _read(text), "fingerprint": _read(fpr).strip()}
+    return out
+
+
 def _adv_load(path: str) -> list[Advisory]:
     return [Advisory(**a) for a in _json(path)]
 
@@ -1063,6 +1134,16 @@ def main(argv: list[str] | None = None) -> int:
     ):
         s.add_argument(f"--{a}", required=True)
     s.add_argument("--author", action="append", default=[], help="allowed commit author")
+    s.add_argument(
+        "--signed-dir",
+        help="<package>.txt (the text gpgv verified) and <package>.fpr (its VALIDSIG key)",
+    )
+
+    s = sub.add_parser(
+        "signatures", help="signed checksum files to verify for a pull request → JSON list"
+    )
+    s.add_argument("--base-lock", required=True)
+    s.add_argument("--head-lock", required=True)
 
     s = sub.add_parser("deployed")
     s.add_argument("--run", required=True, help='{"sha", "status", "conclusion"}, or null')
@@ -1131,6 +1212,7 @@ def main(argv: list[str] | None = None) -> int:
             out[c["name"]] = {
                 "uploaded": new.uploaded,
                 "has_wheel": new.has_wheel,
+                "yanked": new.yanked,
                 "files": new.files,
                 "migrations_to": sorted(eco.migrations(new.wheel_url)) if new.wheel_url else [],
                 "migrations_from": sorted(eco.migrations(old.wheel_url))
@@ -1153,7 +1235,16 @@ def main(argv: list[str] | None = None) -> int:
             commits=_json(args.commits),
             authors=set(args.author),
             headers_equal=eco.header(base_text) == eco.header(head_text),
+            signed=_signed(args.signed_dir, trusted) if args.signed_dir else None,
         )
+    elif args.cmd == "signatures":
+        diff = lock_diff(eco.read_lock(_read(args.base_lock)), eco.read_lock(_read(args.head_lock)))
+        out = [
+            {"package": c["name"], "version": c["to"], "url": sig["url"].format(version=c["to"])}
+            for c in diff["changed"]
+            if (sig := config["trusted"].get(c["name"], {}).get("signatures"))
+            and Version.parse(c["to"])
+        ]
     elif args.cmd == "deployed":
         changed = (
             [f.strip() for f in _read(args.changed_since).split("\n") if f.strip()]

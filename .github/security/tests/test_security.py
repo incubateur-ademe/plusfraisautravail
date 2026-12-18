@@ -1,6 +1,7 @@
 """Tests of the decisions of security.py. Standard library only:
 python3 -m unittest discover -s .github/security/tests"""
 
+import hashlib
 import json
 import sys
 import unittest
@@ -21,10 +22,18 @@ CONFIG = {
         "registry": "https://pypi.org/simple",
     },
     "trusted": {
-        "django": {"advisories": {"type": "django-release-notes", "repository": "django/django"}},
+        "django": {
+            "advisories": {"type": "django-release-notes", "repository": "django/django"},
+            "signatures": {
+                "type": "django-checksums",
+                "url": "https://media.djangoproject.com/pgp/Django-{version}.checksum.txt",
+                "fingerprints": ["AAAA1111"],
+            },
+        },
         "wagtail": {"advisories": {"type": "github-repository", "repository": "wagtail/wagtail"}},
     },
     "companions": {"min_age_hours": 24},
+    "gate": {"soak_minutes": {"wagtail": 60}},
     "fallback_after_hours": 48,
     "poll": {"before_minutes": 60, "after_minutes": 360, "interval_minutes": 5},
     "deployment": {
@@ -104,10 +113,14 @@ def lock(deps=None, **packages):
             f'version = "{version}"',
             f"source = {{ {source} }}",
             "dependencies = [" + ", ".join(f'{{ name = "{d}" }}' for d in deps.get(name, [])) + "]",
-            f'wheels = [{{ url = "{_wheel(name, version)}", hash = "sha256:{name}{version}" }}]',
+            f'wheels = [{{ url = "{_wheel(name, version)}", hash = "sha256:{_digest(name, version)}" }}]',
             "",
         ]
     return s.UvPyPI.read_lock("\n".join(out))
+
+
+def _digest(name, version):
+    return hashlib.sha256(f"{name}{version}".encode()).hexdigest()
 
 
 def _wheel(name, version):
@@ -450,6 +463,26 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(s.preannouncements([d], datetime(2026, 12, 8, tzinfo=UTC)), [])
 
 
+def checksum_file(entries):
+    """The text gpgv writes out of a Django checksum file: ENTRIES (name, sha256)."""
+    lines = ["This file contains MD5, SHA1, and SHA256 checksums.", "", "MD5 checksums", "============="]
+    lines += [f"{'0' * 32}  {n}" for n, _ in entries]
+    lines += ["", "SHA256 checksums", "================", ""]
+    lines += [f"{h}  {n}" for n, h in entries]
+    lines += ["", "Git tag", "=======", "", f"{'1' * 40}  6.0.11"]
+    return "\n".join(lines)
+
+
+def signed_for(head, name, fingerprint="AAAA1111"):
+    """A valid signature over every file the head lock pins for NAME."""
+    entries = []
+    for v in head.get(name, {}).values():
+        for h in s.UvPyPI.hashes(v["entry"]):
+            digest, url = h.split(" ", 1)
+            entries.append((url.rsplit("/", 1)[-1], digest.removeprefix("sha256:")))
+    return {name: {"text": checksum_file(entries), "fingerprint": fingerprint}}
+
+
 class EligibilityTest(unittest.TestCase):
     def check(
         self,
@@ -462,8 +495,11 @@ class EligibilityTest(unittest.TestCase):
         releases=None,
         commits=({"sha": "c" * 40, "author": "renovate[bot]", "verified": True},),
         headers_equal=True,
+        signed=None,
     ):
         trusted = set(CONFIG["trusted"])
+        if signed is None:
+            signed = signed_for(head, "django")
         advisories = WAGTAIL_ADVISORIES + DJANGO_ADVISORIES if advisories is None else advisories
         releases = {"wagtail": release()} if releases is None else releases
         for name, rel in releases.items():
@@ -484,6 +520,7 @@ class EligibilityTest(unittest.TestCase):
             commits=commits,
             authors={"renovate[bot]", "pfat-securite[bot]"},
             headers_equal=headers_equal,
+            signed=signed,
         )
 
     def assert_refused(self, out, *fragments):
@@ -504,6 +541,40 @@ class EligibilityTest(unittest.TestCase):
         )
         self.assertTrue(out["eligible"], out["reasons"])
         self.assertEqual({f["id"] for f in out["fixed"]}, {"CVE-2026-124827", "CVE-2026-1111"})
+
+    def test_django_needs_its_signed_checksums(self):
+        base, head = lock(django="6.0.10"), lock(django="6.0.11")
+        releases = {"django": release()}
+        self.assert_refused(
+            self.check(base, head, releases=releases, signed={}), "no checksum file with a valid"
+        )
+        self.assert_refused(
+            self.check(base, head, releases=releases, signed=signed_for(head, "django", "BBBB")),
+            "signed by an unknown key BBBB",
+        )
+        other = signed_for(lock(django="6.0.12"), "django")
+        self.assert_refused(
+            self.check(base, head, releases=releases, signed=other),
+            "files not in its signed checksums: django-6.0.11-py3-none-any.whl",
+        )
+
+    def test_wagtail_has_no_signatures_to_check(self):
+        out = self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), signed={})
+        self.assertTrue(out["eligible"], out["reasons"])
+
+    def test_yanked_release(self):
+        out = self.check(
+            lock(wagtail="8.1"), lock(wagtail="8.1.1"), releases={"wagtail": {**release(), "yanked": True}}
+        )
+        self.assert_refused(out, "wagtail 8.1.1: yanked on PyPI")
+
+    def test_merge_after_the_soak_of_each_trusted_release(self):
+        out = self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"))
+        self.assertEqual(out["merge_after"], "2026-12-07T19:50:16Z")
+        out = self.check(
+            lock(django="6.0.10"), lock(django="6.0.11"), releases={"django": release()}
+        )
+        self.assertEqual(out["merge_after"], "2026-12-07T18:50:16Z")
 
     def test_patch_without_advisory_is_not_a_security_fix(self):
         out = self.check(lock(wagtail="8.1.1"), lock(wagtail="8.1.2"))
@@ -709,6 +780,19 @@ class EligibilityTest(unittest.TestCase):
         self.assert_refused(
             self.check(lock(wagtail="8.1"), lock(wagtail="8.1")), "no package version changes"
         )
+
+
+class SignedChecksumsTest(unittest.TestCase):
+    def test_only_the_sha256_section(self):
+        text = checksum_file([("django-6.0.11.tar.gz", "a" * 64), ("django-6.0.11-py3-none-any.whl", "b" * 64)])
+        self.assertEqual(
+            s.signed_checksums(text),
+            {("django-6.0.11.tar.gz", "a" * 64), ("django-6.0.11-py3-none-any.whl", "b" * 64)},
+        )
+
+    def test_hashes_of_other_sections_do_not_count(self):
+        text = "SHA1 checksums\n==============\n\n" + "c" * 64 + "  evil.whl\n"
+        self.assertEqual(s.signed_checksums(text), set())
 
 
 class DeployedTest(unittest.TestCase):
