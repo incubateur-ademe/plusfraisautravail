@@ -576,6 +576,16 @@ class EligibilityTest(unittest.TestCase):
         )
         self.assertEqual(out["merge_after"], "2026-12-07T18:50:16Z")
 
+    def test_the_soak_counts_from_the_latest_file(self):
+        rel = {**release(), "last_uploaded": "2026-12-08T10:00:00Z"}
+        out = self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), releases={"wagtail": rel})
+        self.assertEqual(out["merge_after"], "2026-12-08T11:00:00Z")
+
+    def test_no_upload_time_means_no_soak(self):
+        rel = {**release(), "uploaded": ""}
+        out = self.check(lock(wagtail="8.1"), lock(wagtail="8.1.1"), releases={"wagtail": rel})
+        self.assert_refused(out, "no upload time on PyPI")
+
     def test_patch_without_advisory_is_not_a_security_fix(self):
         out = self.check(lock(wagtail="8.1.1"), lock(wagtail="8.1.2"))
         self.assert_refused(out, "no advisory of its official source")
@@ -788,6 +798,20 @@ class SignedChecksumsTest(unittest.TestCase):
         self.assertEqual(
             s.signed_checksums(text),
             {("django-6.0.11.tar.gz", "a" * 64), ("django-6.0.11-py3-none-any.whl", "b" * 64)},
+        )
+
+    def test_the_real_file_of_django_6_0_11(self):
+        """The text gpgv verified out of Django-6.0.11.checksum.txt."""
+        text = (Path(__file__).parent / "fixtures" / "django-6.0.11.checksum.txt").read_text()
+        self.assertEqual(
+            s.signed_checksums(text),
+            {
+                ("django-6.0.11.tar.gz", "54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e"),
+                (
+                    "django-6.0.11-py3-none-any.whl",
+                    "409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed",
+                ),
+            },
         )
 
     def test_hashes_of_other_sections_do_not_count(self):

@@ -311,6 +311,7 @@ class Release:
     wheel_url: str | None
     files: list[str] = field(default_factory=list)  # "sha256:<digest> <url>" of every file
     yanked: bool = False  # any of its files yanked on PyPI
+    last_uploaded: str = ""  # ISO 8601, latest file: a file added later gets its own soak
 
 
 class UvPyPI:
@@ -395,6 +396,7 @@ class UvPyPI:
             wheels[0]["url"] if wheels else None,
             [f"sha256:{f['digests']['sha256']} {f['url']}" for f in files],
             any(f.get("yanked") for f in files),
+            times[-1] if times else "",
         )
 
     def series_releases(self, package: str) -> list[str]:
@@ -797,7 +799,8 @@ def merge_after(config: dict, changed: list[dict], releases: dict[str, dict]) ->
     soak = config.get("gate", {}).get("soak_minutes", {})
     times = []
     for c in changed:
-        uploaded = (releases.get(c["name"]) or {}).get("uploaded")
+        rel = releases.get(c["name"]) or {}
+        uploaded = rel.get("last_uploaded") or rel.get("uploaded")
         if c["name"] in config["trusted"] and uploaded:
             times.append(_dt(uploaded) + timedelta(minutes=int(soak.get(c["name"], 0))))
     return max(times).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
@@ -899,6 +902,9 @@ def eligibility(
                 reasons.append(f"{name} {new} adds migrations: {', '.join(new_migrations)}")
         if name in trusted:
             reasons += signature_reasons(config, name, new, entry, signed)
+            soak = config.get("gate", {}).get("soak_minutes", {}).get(name, 0)
+            if int(soak) > 0 and not (rel.get("last_uploaded") or rel.get("uploaded")):
+                reasons.append(f"{name} {new}: no upload time on PyPI, so no soak")
             was = [
                 a
                 for a, v in base_hits
@@ -1213,6 +1219,7 @@ def main(argv: list[str] | None = None) -> int:
                 "uploaded": new.uploaded,
                 "has_wheel": new.has_wheel,
                 "yanked": new.yanked,
+                "last_uploaded": new.last_uploaded,
                 "files": new.files,
                 "migrations_to": sorted(eco.migrations(new.wheel_url)) if new.wheel_url else [],
                 "migrations_from": sorted(eco.migrations(old.wheel_url))

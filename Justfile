@@ -337,6 +337,8 @@ security-check pr:
       gpg --dearmor < "$(jq -r --arg p "$pkg" '.trusted[$p].signatures.keyring' .github/security.json)" > "$dir/keyring.gpg"
       curl -sSfL --max-time 30 -o "$dir/checksums.asc" "$url" &&
         gpgv --keyring "$dir/keyring.gpg" --status-fd 3 --output "$dir/signed/$pkg.txt" "$dir/checksums.asc" 3> "$dir/status" 2> /dev/null &&
+        ! grep -qE '^\[GNUPG:\] (BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG) ' "$dir/status" &&
+        [ "$(grep -c '^\[GNUPG:\] VALIDSIG ' "$dir/status")" = 1 ] &&
         awk '$2 == "VALIDSIG" { print $NF }' "$dir/status" > "$dir/signed/$pkg.fpr" || rm -f "$dir/signed/$pkg."*
     done
     sec eligibility --files "$dir/files.txt" --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" \
