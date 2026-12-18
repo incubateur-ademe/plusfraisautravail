@@ -1,7 +1,7 @@
 // Static file server for the built Storybooks (spa.config.ts): plain Node,
 // no dependency, so it runs in the Playwright image (no Python since v1.66)
 // and in Docker on macOS node_modules (`just e2e-spa-update-snapshots`).
-// Usage: node serve-static.mjs <dir> <port>
+// Usage: node serve-static.ts <dir> <port> (Node strips the types itself)
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -10,7 +10,7 @@ import { extname, join, resolve, sep } from 'node:path'
 const [dir = '.', port = '8000'] = process.argv.slice(2)
 const root = resolve(dir)
 
-const types = {
+const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -31,7 +31,7 @@ const types = {
 }
 
 createServer(async (req, res) => {
-  let path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://x').pathname))
+  let path = resolve(root, '.' + decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname))
   if (path !== root && !path.startsWith(root + sep)) return res.writeHead(403).end()
   try {
     let info = await stat(path)

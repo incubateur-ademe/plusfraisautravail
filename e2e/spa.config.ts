@@ -32,7 +32,7 @@ export default defineConfig(base, {
   projects: [{ name: 'chromium', use: { browserCoverage: true } }],
   webServer: [
     {
-      command: `node serve-static.mjs .cache/storybook ${port}`,
+      command: `node serve-static.ts .cache/storybook ${port}`,
       url: `http://127.0.0.1:${port}/autodiag/index.json`,
       reuseExistingServer: !isCI,
     },
