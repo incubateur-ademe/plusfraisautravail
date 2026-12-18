@@ -36,10 +36,11 @@
   {% include "cms/catalog_filters.html" %}
   {# Annonce le nombre de résultats après chaque mise à jour sur place (RGAA 7.5). #}
   <p class="fr-sr-only" id="catalog-results-status" role="status" aria-live="polite"></p>
+  <hr>
 {% endif %}
 
 <div id="posts-list" class="fr-mb-4w" data-catalog-region="results">
-  <h2 class="fr-h6" id="catalog-results-count" tabindex="-1">
+  <h2 class="fr-text--md fr-text--bold fr-mb-3w" id="catalog-results-count" tabindex="-1">
     {% with count=paginator.count %}{{ count }} résultat{% if count > 1 %}s{% endif %}{% endwith %}
   </h2>
   {% if paginator.count %}

@@ -297,10 +297,11 @@
     }
   }
 
-  // Retirer un filtre actif : le formulaire de l'étiquette, ou le lien « Réinitialiser ».
+  // Retirer un filtre actif : le formulaire de l'étiquette, ou le lien « Réinitialiser » au bout des
+  // listes.
   function onDismiss(event) {
     var tag = event.target.closest && event.target.closest('[data-catalog-region="active"] .fr-tag--dismiss');
-    var reset = event.target.closest && event.target.closest('[data-catalog-region="active"] a[href]');
+    var reset = event.target.closest && event.target.closest(".pfat-catalog-filters__reset a[href]");
     if (!tag && !reset) return;
     if (reset && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     event.preventDefault();
@@ -317,8 +318,11 @@
     }
     var tags = Array.prototype.slice.call(document.querySelectorAll('[data-catalog-region="active"] .fr-tag--dismiss'));
     var index = tags.indexOf(tag);
+    var here = new URL(window.location.href);
+    here.hash = "";
     update(url, {
-      push: true,
+      // « Réinitialiser » sans filtre actif : pas d'entrée d'historique en double.
+      push: url !== here.href,
       origin: tag || reset,
       focus: function (doc) {
         // L'étiquette suivante (elle prend la place de celle retirée), sinon la précédente,

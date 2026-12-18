@@ -231,6 +231,22 @@ test.describe('catalogue à sélection multiple', () => {
     await expect(status(page)).toHaveText('avant') // le titre focalisé est lu, pas annoncé deux fois
   })
 
+  test('« Réinitialiser les filtres », au bout des listes, retire tout sur place', async ({ page }) => {
+    await open(page, `${MULTIPLE}?category=e2e-agriculture&tag=e2e-chaleur`)
+    const reset = page.getByRole('link', { name: 'Réinitialiser les filtres' })
+    await reset.click()
+    await expect(page).toHaveURL(new RegExp(`${MULTIPLE}$`))
+    await expect(page.locator('[data-catalog-region="active"] .fr-tag')).toHaveCount(0)
+    await expect(count(page)).toBeFocused()
+    expect(await notReloaded(page)).toBe(true)
+
+    // Toujours affiché ; sans filtre actif, pas d'entrée d'historique en plus.
+    const entries = await page.evaluate(() => history.length)
+    await reset.click()
+    await expect(count(page)).toBeFocused()
+    expect(await page.evaluate(() => history.length)).toBe(entries)
+  })
+
   test('un échec de chargement ouvre la page filtrée normalement', async ({ page }) => {
     await open(page, MULTIPLE)
     const failing = (url: URL) => url.pathname === MULTIPLE

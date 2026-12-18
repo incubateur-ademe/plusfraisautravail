@@ -9,7 +9,7 @@
   - tags : étiquettes, cases à cocher ou boutons radio selon le mode.
   En sélection unique, « Tous » (valeur vide) en tête retire le choix.
 {% endcomment %}
-<div class="fr-col-12 fr-col-md-4">
+<div class="fr-col-12 fr-col-md-3">
   <div class="pfat-filter">
     <p class="fr-label" id="catalog-filter-{{ name }}-{{ key }}-label">{{ group_label }}</p>
     <button type="button"
@@ -21,7 +21,7 @@
       {% if count %}
         {{ count }} sélectionné{% if count > 1 %}s{% endif %}
       {% else %}
-        Sélectionner
+        Tous
       {% endif %}
     </button>
     <div class="fr-collapse pfat-filter__panel" id="catalog-filter-{{ name }}-{{ key }}">

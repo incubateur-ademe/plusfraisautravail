@@ -78,8 +78,12 @@ def test_filters_are_dropdowns_above_the_results(client, catalog):
     # Le formulaire s'envoie sans JS, vers l'ancre des résultats.
     assert f'action="{catalog.url}#posts-list"' in html
     assert "cms/catalog_filters.js" in html
-    # Rien de choisi : « Sélectionner », comme le texte indicatif d'un .fr-select.
-    assert re.search(r'aria-controls="catalog-filter-tag-0"[^>]*>\s*Sélectionner\s*</button>', html)
+    # Rien de choisi : « Tous », comme le premier choix d'une liste à choix unique.
+    assert re.search(r'aria-controls="catalog-filter-tag-0"[^>]*>\s*Tous\s*</button>', html)
+    # Un titre visible au-dessus des listes (maquette).
+    assert (
+        '<h2 class="fr-h6 fr-mb-2w" id="catalog-filters-title">Filtrer les résultats</h2>' in html
+    )
 
 
 def test_one_apply_button_without_js_and_a_live_region_with_js(client, catalog):
@@ -159,7 +163,7 @@ def test_active_filters_are_dismissible_tags_with_their_removal_url(client, cata
         ("category=btp&tag=chaleur", "Retirer Gros œuvre"),
         ("category=btp&category=gros-oeuvre", "Retirer Chaleur"),
     ]
-    reset = re.search(r'<a class="fr-btn fr-btn--tertiary[^"]*"\s+href="([^"]*)">', html)
+    reset = re.search(r'pfat-catalog-filters__reset">\s*<a class="[^"]*" href="([^"]*)">', html)
     assert reset.group(1) == f"{url}#posts-list"
     assert "Réinitialiser les filtres</a>" in html
 
@@ -169,10 +173,13 @@ def test_a_group_linked_on_its_own_gets_a_tag(client, catalog):
     assert active_tags(html) == [("", "Retirer Secteurs")]
 
 
-def test_no_active_filter_no_tags(client, catalog):
+def test_no_active_filter_no_tags_but_the_reset_link_stays(client, catalog):
     html = client.get(catalog.url).content.decode()
     assert active_tags(html) == []
-    assert "Réinitialiser les filtres" not in html
+    # Au bout de la ligne des listes, dans le formulaire, comme sur la maquette.
+    form = html[html.index('class="pfat-catalog-filters') : html.index("</form>")]
+    assert f'href="{catalog.url}#posts-list">Réinitialiser les filtres</a>' in form
+    assert form.index("Réinitialiser les filtres") > form.rindex("pfat-filter__toggle")
 
 
 def test_links_in_the_filters_are_plain_links(client, catalog):

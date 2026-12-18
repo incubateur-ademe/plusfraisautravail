@@ -4,6 +4,11 @@
   position: relative;
 }
 
+/* Le libellé collé à sa liste (un <p> du DSFR a 1,5rem de marge basse). */
+.pfat-filter > .fr-label {
+  margin-bottom: 0.5rem;
+}
+
 .pfat-filter__toggle {
   text-align: left;
   cursor: pointer;
@@ -65,7 +70,20 @@
   display: inline;
 }
 
-.pfat-catalog-active__reset {
+/* « Réinitialiser les filtres » au bout de la ligne, aligné sur les listes. */
+.pfat-catalog-filters__reset {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.pfat-catalog-filters__reset .fr-link {
+  margin-bottom: 0.5rem;
+  white-space: nowrap;
+}
+
+/* Sans filtre actif, le bloc reste dans la page (le script le remplace) mais ne prend pas de place. */
+.pfat-catalog-active:has(.fr-tags-group) {
   margin-bottom: 1rem;
 }
 

@@ -1,7 +1,8 @@
 {% load i18n wagtailcore_tags catalog_filters %}
 {% comment %}
-  Filtres des pages catalogue, en une ligne au-dessus des résultats, puis les filtres actifs,
-  chacun retirable.
+  Filtres des pages catalogue (maquette du ticket Notion « Revoir les filtres dans les pages
+  catalogues ») : un titre, les listes en une ligne au-dessus des résultats avec « Réinitialiser
+  les filtres » au bout, toujours affiché, puis les filtres actifs, chacun retirable.
   - Sélection multiple : une liste par groupe de catégories (CategoryFilters.rows de
     sites-conformes), celle des étiquettes, puis, en fin de ligne pour que les autres ne bougent
     pas, « Sous-catégories de … » pour chaque catégorie cochée qui en a.
@@ -23,7 +24,7 @@
       class="pfat-catalog-filters fr-mb-3w"
       aria-labelledby="catalog-filters-title"
       data-catalog-region="filters">
-  <h2 class="fr-sr-only" id="catalog-filters-title">{% translate "Filters" %}</h2>
+  <h2 class="fr-h6 fr-mb-2w" id="catalog-filters-title">Filtrer les résultats</h2>
   <div class="fr-grid-row fr-grid-row--gutters">
     {% if page.filter_by_category and category_filters.has_filters %}
       {% if page.filter_selection == page.SINGLE_FILTER %}
@@ -56,6 +57,11 @@
     {% else %}
       {% for tag_slug in selected_tag_slugs %}<input type="hidden" name="tag" value="{{ tag_slug }}">{% endfor %}
     {% endif %}
+
+    {# Au bout de la ligne ; sous les listes s'il n'y a plus la place. #}
+    <div class="fr-col-12 fr-col-md pfat-catalog-filters__reset">
+      <a class="fr-link fr-link--icon-left fr-icon-refresh-line" href="{% reset_filters_url %}">Réinitialiser les filtres</a>
+    </div>
   </div>
   {# Sans JS seulement : avec, chaque choix s'applique tout de suite. #}
   <div class="pfat-catalog-filters__submit fr-mt-2w">
@@ -73,7 +79,7 @@
   }, true);
 </script>
 {% active_filters as filters %}
-<div class="pfat-catalog-active fr-mb-3w" data-catalog-region="active">
+<div class="pfat-catalog-active" data-catalog-region="active">
   {% if filters %}
     <p class="fr-sr-only" id="catalog-active-filters-title">Filtres actifs</p>
     {# Étiquettes supprimables du DSFR (<button>) : chacune envoie, même sans JS, un petit formulaire #}
@@ -88,7 +94,5 @@
         </li>
       {% endfor %}
     </ul>
-    <a class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-btn--icon-left fr-icon-close-line pfat-catalog-active__reset"
-       href="{% reset_filters_url %}">Réinitialiser les filtres</a>
   {% endif %}
 </div>
