@@ -1,0 +1,39 @@
+{% load wagtailimages_tags %}
+{% comment %}
+  Copy of sites_conformes_core/blocks/quote.html (sites-conformes 214dbe5c) that writes the
+  DSFR quote markup itself instead of calling {% dsfr_quote %} (django-dsfr 3.5.2,
+  dsfr/quote.html): that template always adds fr-quote--column, and extra_classes can only
+  add classes, not remove one. DSFR 1.14 classes only.
+  - fr-quote--column only with a portrait: it is the DSFR variant "with image" (13.5rem left
+    margin for the portrait, 13rem min height from md). django-dsfr always adds it, so a quote
+    without portrait kept an empty space and its rule was not aligned with the text.
+  - Quote text without a size class: the DSFR quote already sets 1.25rem / 2rem, bold
+    (.fr-quote blockquote p). django-dsfr defaults to fr-text--md, whose !important brought
+    it down to 1rem.
+  - Author title (function / organisation) in fr-text--md + fr-text-default--grey, instead of
+    0.75rem italic in mention grey; a plain item, not a <cite>: it is not the title of a work.
+  - No empty <figcaption> when there is neither author nor portrait.
+  tests/test_quote_and_band.py fails when one of the upstream templates changes: re-diff
+  against it then, and update the hash there.
+{% endcomment %}
+{% image value.image width-1500 format-webp preserve-svg as img %}
+<figure class="fr-quote{% if img %} fr-quote--column{% endif %}{% if value.color %} fr-quote--{{ value.color }}{% endif %}">
+  <blockquote>
+    <p>{{ value.quote }}</p>
+  </blockquote>
+  {% if value.author_name or value.author_title or img %}
+    <figcaption>
+      {% if value.author_name %}<p class="fr-quote__author">{{ value.author_name }}</p>{% endif %}
+      {% if value.author_title %}
+        <ul class="fr-quote__source fr-text--md fr-text-default--grey fr-mb-0">
+          <li>{{ value.author_title }}</li>
+        </ul>
+      {% endif %}
+      {% if img %}
+        <div class="fr-quote__image">
+          <img src="{{ img.url }}" class="fr-responsive-img" alt="" />
+        </div>
+      {% endif %}
+    </figcaption>
+  {% endif %}
+</figure>
