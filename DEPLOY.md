@@ -285,7 +285,7 @@ The SPAs must be built with their default sub-path base (`/autodiag/` etc.), not
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 **"image not found" on the first `tofu apply`.**
 The containers are created with `pfat/cms:latest`: push it first (2.4).
