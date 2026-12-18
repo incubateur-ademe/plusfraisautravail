@@ -128,6 +128,11 @@ jobs:
           auto=$(jq -r .labels.auto .github/security.json)
           security=$(jq -r .labels.security .github/security.json)
           changes=$(jq -r '.changed[] | "- `\(.name)` \(.from) → \(.to)"' gate/result.json)
+          if [ "$(jq -r 'if .gate.preview == false then false else true end' .github/security.json)" = true ]; then
+            next="CI, preview, puis fenêtre de smoke tests avec lien d’annulation"
+          else
+            next="CI, puis fusion sans preview (gate.preview à false) ; smoke tests de la prod après le déploiement"
+          fi
           if [ "$(jq -r .eligible gate/result.json)" = true ]; then
             fixed=$(jq -r '.fixed[] | "- [\(.id)](\(.link)) \(.package), \(.severity) : \(.title)"' gate/result.json)
             .github/security/pr-comment.sh "$PR" "🛡️ **Éligible au déploiement automatique** (commit \`${HEAD_SHA::12}\`).
@@ -139,7 +144,7 @@ jobs:
           $fixed
           </details>
 
-          Suite : CI, preview, puis fenêtre de smoke tests avec lien d’annulation."
+          Suite : $next."
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=$auto" > /dev/null
           else
             reasons=$(jq -r '.reasons[] | "- \(.)"' gate/result.json)
@@ -190,7 +195,7 @@ jobs:
       # rollout, as after every deployment of the CMS.
       - name: Mode
         id: mode
-        run: echo "preview=$(jq -r '.gate.preview // true' .github/security.json)" >> "$GITHUB_OUTPUT"
+        run: echo "preview=$(jq -r 'if .gate.preview == false then false else true end' .github/security.json)" >> "$GITHUB_OUTPUT"
 
       # The required check of main's ruleset, on this exact commit. A failure
       # is not worked around: a vulnerability in another package (Trivy) blocks
@@ -334,8 +339,8 @@ jobs:
           .github/security/pr-comment.sh "$PR" "🛡️ **Prête** : éligible, CI verte, prod sur \`main\`$CHECKED (commit \`${HEAD_SHA::12}\`). Fusion humaine pour l’instant (gate.auto_merge à false). $RUN"
           .github/security/notify.sh "✅ Correctif $SUMMARY prêt à fusionner : $PR_URL"
 
-      # A new token: the first one, an hour old after the preview and the
-      # window, may have expired.
+      # A new token: the first one may have expired after the CI, the
+      # preview and the window.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: merge_app
         with:
@@ -346,8 +351,8 @@ jobs:
 
       # Phase 2. A direct merge, not auto-merge: the CI already passed, and
       # auto-merge would stay on after a later push, merging a commit the gate
-      # never saw. --match-head-commit refuses a commit pushed during the
-      # window; the ruleset still refuses a merge its checks do not allow.
+      # never saw. --match-head-commit refuses a commit pushed while the gate
+      # ran; the ruleset still refuses a merge its checks do not allow.
       - name: Merge
         env:
           APP_TOKEN: ${{ steps.merge_app.outputs.token }}

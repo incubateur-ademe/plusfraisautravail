@@ -26,9 +26,9 @@ hourly watch, every 15 min Tue/Wed 11-17 UTC ◄──────────�
                                    │
 pull request by Renovate or the App ──► gate (pull_request_target, main's code, the PR read as data)
   ├─ not eligible ──► comment with the reasons, Discord if it is a security PR ──► human
-  └─ eligible ──► ✅ CI green ──► production runs main ──► label preview (App) ──► preview of this commit
-                    ──► smoke tests every 2 min for 10 min, Discord with the cancel link
-                    ──► phase 1: "ready", a human merges │ phase 2: the gate merges (App)
+  └─ eligible ──► ✅ CI green ──► production runs main ──► the gate merges (App), Discord 🚀
+                    (gate.preview true: preview of this commit and smoke tests every 2 min for 10 min,
+                     Discord with the cancel link, before the merge; gate.auto_merge false: "ready", a human merges)
                                    │
 push to main ──► cd.yml ──► backup ──► migrations ──► rollout ──► smoke tests of production ──► Discord on failure
 ```
@@ -36,8 +36,9 @@ push to main ──► cd.yml ──► backup ──► migrations ──► ro
 ### Phases
 
 - **Phase 0** (done): backup before migrations, smoke tests of production, Discord, actions pinned by SHA, Renovate's `minimumReleaseAge`.
-- **Phase 1**: watch, gate, preview and window. `gate.auto_merge` is `false`: the gate says "ready" and a human merges.
-- **Phase 2** (now), after a few real advisories went through phase 1 as expected: set `gate.auto_merge` to `true` in `.github/security.json`, in a pull request. The gate reads it from main, so a pull request cannot turn it on for itself.
+- **Phase 1** (done): watch, gate, preview and window. `gate.auto_merge` was `false`: the gate said "ready" and a human merged.
+- **Phase 2** (now, since 2026-12-18): `gate.auto_merge` is `true`, the gate merges. `gate.preview` is `false`: a security fix of Django or Wagtail ships as soon as the CI passes and production runs main, without a preview nor a window; production is smoke-tested after the rollout. Speed wins for security fixes, and rule 8 keeps out any fix that brings a migration. Both settings are read from main, so a pull request cannot change them for itself.
+- **Next**: Renovate's minor updates, not eligible, to be smoke-tested on a preview before a human merges them.
 
 ## Measurements
 
@@ -93,19 +94,19 @@ Otherwise the gate comments with the reasons, and notifies Discord if it is a se
 
 Then, for an eligible one, with the App's token:
 
-1. **✅ CI**, the check main's ruleset requires, must pass on this commit.
+1. **✅ CI** must pass on this commit.
 2. **Production must run `main`**: the 🚀 Deploy job of the latest `cd.yml` run on `main` that reached it succeeded, and nothing of the CMS changed on `main` since. Otherwise merging would also ship what was not deployed. A deployment in progress is waited for. Not the deployments of the `cms` environment: the image build and the nightly e2e dump create some too.
 3. **Preview** (skipped when `gate.preview` is `false`, the current setting: only Django and Wagtail fixes are ever eligible, so they merge once the CI passes and production runs main; production is smoke-tested after the rollout): the gate sets the `preview` label (with the App's token: a label set by `GITHUB_TOKEN` would not start `preview.yml`), and waits until the preview serves this commit. A preview is the CMS of the pull request on a copy of the anonymised production database, migrations included. The gate finds the preview's URL in `preview.yml`'s comment, and only tests a URL of a Scaleway container (`preview.url_pattern`): any workflow can comment as `github-actions[bot]`.
 
    This starts, without a person, a container running the new upstream release, with a database user on the production instance and the anonymised dump. Accepted: the pull request can only change the lock, to a security release of Django or Wagtail and the dependencies it needs, all from PyPI with the hashes PyPI lists; the same code reaches production minutes later anyway.
-4. **Window** (skipped too when `gate.preview` is `false`): smoke tests of the preview every 2 min for 10 min (`window`), with a Discord message carrying the run's link. **To stop a fix, click "Cancel workflow" on that run.** A new push to the pull request also restarts everything.
-5. **Phase 1**: comment and Discord "ready to merge". **Phase 2**: `gh pr merge --squash --match-head-commit`, as the App, with a fresh token. A direct merge and not auto-merge: auto-merge would stay on after a later push by Renovate and merge a commit the gate never saw. `--match-head-commit` refuses a commit pushed during the window, and the ruleset still refuses a merge its checks do not allow. Every run of the gate also turns off any auto-merge left on the pull request.
+4. **Window** (skipped too when `gate.preview` is `false`): smoke tests of the preview every 2 min for 10 min (`window`), with a Discord message carrying the run's link. **To stop a fix, click "Cancel workflow" on that run.** Without a window, the only way to stop a fix is to cancel the gate's run, or close the pull request, while it waits for the CI.
+5. **Merge**, `gate.auto_merge` `true`: `gh pr merge --squash --match-head-commit`, as the App, with a fresh token, then Discord 🚀. A direct merge and not auto-merge: auto-merge would stay on after a later push by Renovate and merge a commit the gate never saw. `--match-head-commit` refuses a commit pushed while the gate ran, and the ruleset still refuses a merge its checks do not allow. Every run of the gate also turns off any auto-merge left on the pull request. With `gate.auto_merge` `false`: comment and Discord "ready to merge", a human merges.
 
 The preview is then destroyed by `preview.yml`'s nightly cleanup, a day after the pull request is closed.
 
 ### When Trivy blocks a fix
 
-`✅ CI` includes Trivy on the lockfiles: any HIGH or CRITICAL vulnerability that has a fix fails it, including one in another package, published while the fix waits. The gate does not work around it: it says on the pull request and on Discord that Trivy blocks it. Then, in a separate pull request: fix that vulnerability, or, if it cannot be fixed at once, add its ID to a `.trivyignore` at the root with an expiry date (`CVE-2026-1234 exp:2027-01-15`). Push to the fix's branch (or close and reopen it) to run the gate again.
+`✅ CI` includes Trivy on the lockfiles: any HIGH or CRITICAL vulnerability that has a fix fails it, including one in another package, published while the fix waits. The gate does not work around it: it says on the pull request and on Discord that Trivy blocks it. Then, in a separate pull request: fix that vulnerability, or, if it cannot be fixed at once, add its ID to a `.trivyignore` at the root with an expiry date (`CVE-2026-1234 exp:2027-01-15`). Then run the gate again: for the App's pull request, close it, delete its branch and run `just security-watch`, which opens it again; for Renovate's, tick its "rebase" checkbox. A push or a reopen by a person does not start the gate (Actions policy, below), and a person's commit makes the pull request not eligible anyway.
 
 ## Deployment
 
@@ -139,7 +140,8 @@ Without the App, the watch still opens issues and notifies, and the gate still c
 
 ### 3. Repository and ruleset
 
-- Main's ruleset is unchanged: pull request, `✅ CI`, signed commits, CodeQL. The App needs no bypass: it merges like a person would, once the checks pass, and the squash commit GitHub makes is signed.
+- Main's ruleset `main`: pull request, `✅ CI`, signed commits, CodeQL, with `main` as its target. The App needs no bypass: it merges like a person would, once the checks pass, and the squash commit GitHub makes is signed.
+- **Actions policy** (Settings → Actions → Policies): GitHub blocks `pull_request_target` on public repositories by default, and the gate then fails at startup ("workflow file issue"). The policy « Gate de sécurité : pull_request_target » allows that event for `.github/workflows/security-gate.yml` only, and only when `renovate[bot]` or `pfat-securite[bot]` triggers it.
 - Renovate stays Mend's hosted App: `renovate.json` holds `minimumReleaseAge` (3 days, 7 for npm), which security pull requests skip.
 
 ## Rolling back
@@ -151,7 +153,7 @@ See [DEPLOY.md, Rolling back the CMS](../DEPLOY.md#7-rolling-back-the-cms). An a
 - `just security-test`: the tests of every decision (also run by `✅ CI`).
 - `just security-check <pr>`: what the gate would say of any pull request, computed locally from the API; changes nothing. On #122 (Django 6.0.11) it answers eligible, with its 7 CVEs; on #123 (grouped Renovate update) not eligible.
 - `just smoke [url] [build]`: the smoke tests, of production by default or of a preview.
-- **First real run**: `main` is on Wagtail 8.1, affected by the 7 advisories of 8.1.1 (2026-12-07), on purpose. Once phase 1 is merged and the App installed, `just security-watch` should open the 7 issues and the fix pull request `wagtail 8.1 → 8.1.1`; the gate should find it eligible, deploy its preview, run the window and say "ready".
+- **First real run** (2026-12-18): `main` was left on Wagtail 8.1, affected by the 7 advisories of 8.1.1 (2026-12-07), on purpose. The watch opened the 7 issues (#140 to #146) and the fix pull request `wagtail 8.1 → 8.1.1`; the gate found it eligible (#152). It also showed that `pull_request_target` needs the Actions policy below.
 
 ## Extraction to a shared repository
 
