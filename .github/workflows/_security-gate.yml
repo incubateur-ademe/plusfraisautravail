@@ -1,0 +1,304 @@
+name: 🛡️ Security gate (reusable)
+
+# The gate of docs/security-updates.md: says whether a dependency pull request
+# can ship without a human, then proves it on its preview.
+#
+# Called on pull_request_target, so it runs main's code with write access on a
+# PUBLIC repository's pull requests. Hence:
+# - only pull requests of Renovate or of the App, from this repository;
+# - main's code only (checkout of the base commit, no credentials kept);
+# - the pull request's files are read through the API as data: nothing of the
+#   pull request is installed, built or run here;
+# - labels never count: the decision is recomputed every time from the
+#   maintainers' advisories and PyPI.
+# Then, for an eligible one, with the App's token: wait for ✅ CI, check that
+# production runs main, label it `preview` (preview.yml deploys it on a copy of
+# the anonymised production database, migrations included), smoke-test it
+# during the window with a link to cancel, and say it is ready, or merge it
+# once gate.auto_merge is on.
+on:
+  workflow_call:
+    secrets:
+      SECURITY_APP_PRIVATE_KEY:
+        required: false
+      SECURITY_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PR: ${{ github.event.pull_request.number }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  AUTHOR: ${{ github.event.pull_request.user.login }}
+  APP_LOGIN: ${{ vars.SECURITY_APP_BOT_LOGIN }}
+  SECURITY_WEBHOOK_URL: ${{ secrets.SECURITY_WEBHOOK_URL }}
+  SEC: python3 .github/security/security.py
+
+jobs:
+  eligibility:
+    name: 🛡️ Eligibility
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      eligible: ${{ steps.decide.outputs.eligible }}
+      summary: ${{ steps.decide.outputs.summary }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # main's code, never the pull request's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Only Renovate's pull requests and the App's
+        id: who
+        run: |
+          renovate=$(jq -r .authors.renovate .github/security.json)
+          if [ "$AUTHOR" = "$renovate" ] || { [ -n "$APP_LOGIN" ] && [ "$AUTHOR" = "$APP_LOGIN" ]; }; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Pull request of $AUTHOR: not for the gate"
+          fi
+
+      - name: Read the pull request, as data
+        if: ${{ steps.who.outputs.relevant }}
+        run: |
+          set -euo pipefail
+          mkdir -p gate
+          lock=$(jq -r .ecosystem.lock .github/security.json)
+          manifest=$(jq -r .ecosystem.manifest .github/security.json)
+          # A rename counts under both names.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)' > gate/files.txt
+          raw() { gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$HEAD_SHA" -H "Accept: application/vnd.github.raw"; }
+          raw "$lock" > gate/head.lock
+          raw "$manifest" > gate/head-manifest.toml
+          cp "$lock" gate/base.lock
+          cp "$manifest" gate/base-manifest.toml
+
+      - name: Decide
+        id: decide
+        if: ${{ steps.who.outputs.relevant }}
+        run: |
+          set -euo pipefail
+          $SEC advisories --lock gate/base.lock --lock gate/head.lock > gate/advisories.json
+          $SEC release-info --base-lock gate/base.lock --head-lock gate/head.lock > gate/releases.json
+          $SEC eligibility --files gate/files.txt --base-lock gate/base.lock --head-lock gate/head.lock \
+            --base-manifest gate/base-manifest.toml --head-manifest gate/head-manifest.toml \
+            --advisories gate/advisories.json --releases gate/releases.json > gate/result.json || true
+          jq . gate/result.json
+          echo "eligible=$(jq -r .eligible gate/result.json)" >> "$GITHUB_OUTPUT"
+          echo "summary=$(jq -r '[.changed[] | "\(.name) \(.from) → \(.to)"] | join(", ")' gate/result.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Comment
+        if: ${{ steps.who.outputs.relevant }}
+        run: |
+          set -euo pipefail
+          auto=$(jq -r .labels.auto .github/security.json)
+          security=$(jq -r .labels.security .github/security.json)
+          changes=$(jq -r '.changed[] | "- `\(.name)` \(.from) → \(.to)"' gate/result.json)
+          if [ "$(jq -r .eligible gate/result.json)" = true ]; then
+            fixed=$(jq -r '.fixed[] | "- [\(.id)](\(.link)) \(.package), \(.severity) : \(.title)"' gate/result.json)
+            .github/security/pr-comment.sh "$PR" "🛡️ **Éligible au déploiement automatique** (commit \`${HEAD_SHA::12}\`).
+
+          $changes
+
+          <details><summary>Avis corrigés</summary>
+
+          $fixed
+          </details>
+
+          Suite : CI, preview, puis fenêtre de smoke tests avec lien d’annulation."
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=$auto" > /dev/null
+          else
+            reasons=$(jq -r '.reasons[] | "- \(.)"' gate/result.json)
+            .github/security/pr-comment.sh "$PR" "🛡️ **Revue humaine** : cette PR ne peut pas partir seule (commit \`${HEAD_SHA::12}\`).
+
+          $reasons"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$(jq -rn --arg l "$auto" '$l|@uri')" > /dev/null 2>&1 || true
+            if grep -qxF -- "$security" <<< "$(gh pr view "$PR" --json labels --jq '.labels[].name')"; then
+              .github/security/notify.sh "👀 PR de sécurité #$PR à relire : elle ne peut pas partir seule.
+          $reasons
+          $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
+            fi
+          fi
+
+      - name: Say so when the gate failed
+        if: ${{ failure() }}
+        run: |
+          .github/security/notify.sh "⚠️ La porte de sécurité a échoué sur la PR #$PR : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  window:
+    name: 🌱 Preview and window
+    needs: eligibility
+    if: ${{ needs.eligibility.outputs.eligible == 'true' && vars.SECURITY_APP_CLIENT_ID != '' }}
+    runs-on: ubuntu-latest
+    # CI, the deployment in progress, the preview and the window, each bounded.
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      checks: read
+      deployments: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUMMARY: ${{ needs.eligibility.outputs.summary }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PR_URL: ${{ github.server_url }}/${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: .github
+
+      # The required check of main's ruleset, on this exact commit. A failure
+      # is not worked around: a vulnerability in another package (Trivy) blocks
+      # the fix too, and the message says which.
+      - name: Wait for the CI
+        run: |
+          set -euo pipefail
+          check=$(jq -r .gate.ci_check .github/security.json)
+          trivy=$(jq -r .gate.trivy_check .github/security.json)
+          minutes=$(jq -r .gate.ci_timeout_minutes .github/security.json)
+          runs() { gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" --paginate --jq '.check_runs[]'; }
+          for _ in $(seq $((minutes * 2))); do
+            ci=$(runs | jq -s --arg c "$check" '[.[] | select(.name == $c)] | sort_by(.started_at) | last // {}')
+            if [ "$(jq -r .status <<< "$ci")" = completed ]; then
+              conclusion=$(jq -r .conclusion <<< "$ci")
+              [ "$conclusion" = success ] && exit 0
+              why="$check : $conclusion"
+              if runs | jq -s -e --arg t "$trivy" 'any(.[]; .name == $t and .conclusion == "failure")' > /dev/null; then
+                why="Trivy signale une vulnérabilité HIGH/CRITICAL corrigeable, peut-être sans rapport avec ce correctif. À corriger, ou à ignorer avec une date d’expiration dans .trivyignore, dans une PR à part"
+              fi
+              .github/security/pr-comment.sh "$PR" "🛡️ Éligible, mais la CI ne passe pas : $why. $RUN"
+              .github/security/notify.sh "⛔ Correctif $SUMMARY (PR #$PR) bloqué par la CI : $why. $PR_URL"
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::$check not finished after $minutes min"
+          exit 1
+
+      # main is what runs in production (no release): a fix merged while the
+      # last deployment failed, or while undeployed changes wait, would ship
+      # them too. A deployment in progress is waited for.
+      - name: Check that production runs main
+        run: |
+          set -euo pipefail
+          env=$(jq -r .deployment.environment .github/security.json)
+          minutes=$(jq -r .gate.deploy_wait_minutes .github/security.json)
+          for _ in $(seq "$minutes"); do
+            gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$env&per_page=30" > /tmp/deployments.json
+            id=$(jq -r '.[0].id // empty' /tmp/deployments.json)
+            state=unknown
+            [ -z "$id" ] || state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // "unknown"')
+            case "$state" in queued | pending | in_progress) sleep 60; continue ;; esac
+            jq -n --arg id "$id" --arg s "$state" '{($id): $s}' > /tmp/statuses.json
+            sha=$(jq -r '.[0].sha // empty' /tmp/deployments.json)
+            : > /tmp/changed.txt
+            [ -z "$sha" ] || gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq '.files[].filename' > /tmp/changed.txt
+            $SEC deployed --deployments /tmp/deployments.json --statuses /tmp/statuses.json --changed-since /tmp/changed.txt | tee /tmp/deployed.json
+            if [ "$(jq -r .ok /tmp/deployed.json)" = true ]; then exit 0; fi
+            why=$(jq -r .reason /tmp/deployed.json)
+            .github/security/pr-comment.sh "$PR" "🛡️ Éligible, mais la prod ne tourne pas sur \`main\` ($why) : revue humaine. $RUN"
+            .github/security/notify.sh "⛔ Correctif $SUMMARY (PR #$PR) en attente : la prod ne tourne pas sur main ($why). $PR_URL"
+            exit 1
+          done
+          echo "::error::A deployment still in progress after $minutes min"
+          exit 1
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.SECURITY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SECURITY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # With the App's token: a label set with GITHUB_TOKEN would not start
+      # preview.yml.
+      - name: Deploy the preview
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          label=$(jq -r .preview.label .github/security.json)
+          GH_TOKEN=$APP_TOKEN gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=$label" > /dev/null
+
+      # preview.yml says on the pull request which commit its preview runs,
+      # and where; the healthz of that URL must answer this commit's build.
+      - name: Wait for the preview of this commit
+        id: preview
+        run: |
+          set -euo pipefail
+          minutes=$(jq -r .preview.timeout_minutes .github/security.json)
+          for _ in $(seq $((minutes * 2))); do
+            bodies=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
+            if grep -qF -- "❌ La preview du commit \`$HEAD_SHA\`" <<< "$bodies"; then
+              .github/security/pr-comment.sh "$PR" "🛡️ Éligible, mais la preview n’a pas pu être déployée : revue humaine. $RUN"
+              .github/security/notify.sh "⛔ Correctif $SUMMARY (PR #$PR) : preview en échec. $PR_URL"
+              exit 1
+            fi
+            url=$(grep -A2 -F -- "🌱 Preview :" <<< "$bodies" | grep -B2 -F -- "Commit \`$HEAD_SHA\`" |
+              sed -n 's/^🌱 Preview : \(https:\/\/[A-Za-z0-9.-]*\)$/\1/p' | head -1 || true)
+            if [ -n "$url" ]; then
+              echo "url=$url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::No preview of $HEAD_SHA after $minutes min"
+          exit 1
+
+      - name: Window
+        env:
+          URL: ${{ steps.preview.outputs.url }}
+        run: |
+          set -euo pipefail
+          minutes=$(jq -r .window.minutes .github/security.json)
+          interval=$(jq -r .window.interval_minutes .github/security.json)
+          .github/security/notify.sh "🛡️ Correctif $SUMMARY (PR #$PR) éligible. Smoke tests de la preview pendant $minutes min : $URL
+          Pour l’empêcher de partir : « Cancel workflow » sur $RUN"
+          for i in $(seq $((minutes / interval))); do
+            if ! .github/security/smoke.sh "$URL" "sha-$HEAD_SHA"; then
+              .github/security/pr-comment.sh "$PR" "🛡️ Éligible, mais les smoke tests de la preview échouent : revue humaine. $RUN"
+              .github/security/notify.sh "⛔ Correctif $SUMMARY (PR #$PR) : smoke tests de la preview en échec. $RUN"
+              exit 1
+            fi
+            [ "$i" = $((minutes / interval)) ] || sleep $((interval * 60))
+          done
+
+      - name: Ready (phase 1)
+        run: |
+          set -euo pipefail
+          [ "$(jq -r .gate.auto_merge .github/security.json)" = false ] || exit 0
+          .github/security/pr-comment.sh "$PR" "🛡️ **Prête** : éligible, CI verte, prod sur \`main\`, preview sans erreur pendant la fenêtre (commit \`${HEAD_SHA::12}\`). Fusion humaine pour l’instant (gate.auto_merge à false). $RUN"
+          .github/security/notify.sh "✅ Correctif $SUMMARY prêt à fusionner : $PR_URL"
+
+      # Phase 2. --match-head-commit: a commit pushed during the window is not
+      # merged unseen. Auto-merge, so the merge also waits for every other
+      # check main's ruleset requires.
+      - name: Merge
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          [ "$(jq -r .gate.auto_merge .github/security.json)" = true ] || exit 0
+          GH_TOKEN=$APP_TOKEN gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
+          .github/security/pr-comment.sh "$PR" "🛡️ Fusion automatique demandée après la fenêtre (commit \`${HEAD_SHA::12}\`). $RUN"
+          .github/security/notify.sh "🚀 Correctif $SUMMARY fusionné, déploiement en cours : $PR_URL"
+
+      - name: Say so when the window was cancelled
+        if: ${{ cancelled() }}
+        run: |
+          .github/security/notify.sh "✋ Correctif $SUMMARY (PR #$PR) : fenêtre annulée, rien n’est fusionné. $PR_URL"

@@ -74,7 +74,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .github/security
       - name: Write the report on the run's summary page
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -83,6 +85,11 @@ jobs:
 
       - name: Check the report scripts
         run: .github/scripts/test-reports.sh
+
+      # The decisions of the security circuit (docs/security-updates.md): the
+      # runner's python3, nothing installed, as the workflows run it.
+      - name: Test the security circuit
+        run: python3 -m unittest discover -s .github/security/tests -v
 
       - name: Fail if a product failed
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

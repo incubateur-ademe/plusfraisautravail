@@ -165,6 +165,8 @@ A CMS deploy runs, in order:
 
 A failed step posts to Discord (`SECURITY_WEBHOOK_URL`).
 
+Security fixes of Django and Wagtail can reach this flow without anyone: see [docs/security-updates.md](docs/security-updates.md).
+
 The containers have `image` under `lifecycle { ignore_changes = [image] }` so `tofu apply` won't fight the deploy workflow - image rollouts go through `cms.yml`, infra changes go through Tofu, neither steps on the other.
 
 Manual triggers from your machine:

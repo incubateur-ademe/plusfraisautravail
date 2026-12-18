@@ -306,6 +306,36 @@ db-backup:
 smoke url="" build="":
     .github/security/smoke.sh "{{ if url == "" { `jq -r .production.url .github/security.json` } else { url } }}" "{{build}}"
 
+# Tests of the security circuit's decisions (.github/security/security.py).
+security-test:
+    uv run -q --no-project --python 3.12 python -m unittest discover -s .github/security/tests
+
+# What the security gate would say of pull request PR, computed here: reads it
+# through the API and changes nothing (docs/security-updates.md).
+security-check pr:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sec() { uv run -q --no-project --python 3.12 python .github/security/security.py "$@"; }
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    lock=$(jq -r .ecosystem.lock .github/security.json)
+    manifest=$(jq -r .ecosystem.manifest .github/security.json)
+    read -r base head < <(gh pr view {{pr}} --json baseRefOid,headRefOid --jq '"\(.baseRefOid) \(.headRefOid)"')
+    gh pr view {{pr}} --json files --jq '.files[].path' > "$dir/files.txt"
+    raw() { gh api "repos/{owner}/{repo}/contents/$1?ref=$2" -H "Accept: application/vnd.github.raw"; }
+    raw "$lock" "$base" > "$dir/base.lock"; raw "$lock" "$head" > "$dir/head.lock"
+    raw "$manifest" "$base" > "$dir/base.toml"; raw "$manifest" "$head" > "$dir/head.toml"
+    export GH_TOKEN="${GH_TOKEN:-$(gh auth token)}"
+    sec advisories --lock "$dir/base.lock" --lock "$dir/head.lock" > "$dir/advisories.json"
+    sec release-info --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" > "$dir/releases.json"
+    sec eligibility --files "$dir/files.txt" --base-lock "$dir/base.lock" --head-lock "$dir/head.lock" \
+      --base-manifest "$dir/base.toml" --head-manifest "$dir/head.toml" \
+      --advisories "$dir/advisories.json" --releases "$dir/releases.json"
+
+# Run the security watch now, on GitHub (it opens issues and fix pull requests).
+security-watch:
+    gh workflow run security-watch.yml
+
 # Print the password of the `preview` admin account of a pull request's preview
 # (infra/envs/preview). The login is `preview`, at <preview URL>/cms-admin/.
 preview-admin-password pr:
