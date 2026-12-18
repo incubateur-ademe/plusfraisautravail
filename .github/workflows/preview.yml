@@ -118,24 +118,27 @@ jobs:
           .github/scripts/scw-container.sh wait_until 10 "Container cms-$WORKSPACE not ready after 10 min" is_ready "cms-$WORKSPACE"
           curl -fsS -o /dev/null --max-time 60 --retry 30 --retry-delay 10 --retry-all-errors "$URL/"
 
+      # One comment per pull request, edited in place: the security gate reads
+      # it to find the preview of a commit (docs/security-updates.md).
       - name: Give the URL on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           URL: ${{ steps.tofu.outputs.url }}
         run: |
-          gh pr comment "$PR" --edit-last --create-if-none --body "🌱 Preview : $URL
+          .github/security/pr-comment.sh "$PR" "🌱 Preview : $URL
 
           Commit \`$SHA\`. Base restaurée du dump anonymisé à la création, puis conservée d'un push à l'autre. Détruite la nuit qui suit le retrait du label, ou un jour après la fermeture de la PR.
 
-          Admin : \`$URL/cms-admin/\`, compte \`preview\`, mot de passe donné par \`just preview-admin-password $PR\`."
+          Admin : \`$URL/cms-admin/\`, compte \`preview\`, mot de passe donné par \`just preview-admin-password $PR\`." preview
 
       - name: Say so on the pull request when the deployment failed
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh pr comment "$PR" --edit-last --create-if-none --body
+          .github/security/pr-comment.sh "$PR"
           "❌ La preview du commit \`$SHA\` n'a pas pu être déployée, voir $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          preview
 
   stale:
     name: 🧹 Find the previews nobody wants any more
@@ -236,4 +239,4 @@ jobs:
 
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment "$PR" --edit-last --create-if-none --body "🪦 Preview détruite."
+        run: .github/security/pr-comment.sh "$PR" "🪦 Preview détruite." preview

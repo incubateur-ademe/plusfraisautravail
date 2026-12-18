@@ -1,5 +1,87 @@
 {
   "$comment": "The one place for the values of the security-update circuit (docs/security-updates.md). Scripts and workflows read them from here; none is repeated elsewhere, so the circuit can move to a shared repository with this file as its only input.",
+  "ecosystem": {
+    "$comment": "The adapter of .github/security/security.py, the lock and the manifest it reads. The only files an eligible pull request may change.",
+    "type": "uv",
+    "directory": "apps/cms",
+    "lock": "apps/cms/uv.lock",
+    "manifest": "apps/cms/pyproject.toml",
+    "registry": "https://pypi.org/simple"
+  },
+  "trusted": {
+    "$comment": "The packages whose security fixes may ship by themselves, each with the source of its advisories: the maintainers' own, published with the release (docs/security-updates.md, Measurements). A fix must stay in the locked series (X.Y).",
+    "django": {
+      "advisories": {
+        "type": "django-release-notes",
+        "repository": "django/django",
+        "series": 3
+      }
+    },
+    "wagtail": {
+      "advisories": {
+        "type": "github-repository",
+        "repository": "wagtail/wagtail"
+      },
+      "notices": {
+        "type": "github-discussions",
+        "repository": "wagtail/wagtail",
+        "category": "Security Announcements"
+      }
+    }
+  },
+  "companions": {
+    "$comment": "Other packages a fix drags along: patch releases of the same series, published at least this long ago.",
+    "min_age_hours": 24
+  },
+  "fallback_after_hours": 48,
+  "poll": {
+    "$comment": "Around a pre-announced release: polled every interval_minutes, from before_minutes before the announced time to after_minutes after.",
+    "before_minutes": 60,
+    "after_minutes": 360,
+    "interval_minutes": 5
+  },
+  "window": {
+    "$comment": "Before a fix ships: smoke tests of its preview every interval_minutes for minutes, with a link to cancel.",
+    "minutes": 10,
+    "interval_minutes": 2
+  },
+  "gate": {
+    "$comment": "auto_merge false (phase 1): the gate says a pull request is ready and a human merges it. true (phase 2): the gate merges it after the window.",
+    "auto_merge": false,
+    "ci_check": "✅ CI",
+    "ci_timeout_minutes": 45,
+    "deploy_wait_minutes": 30,
+    "trivy_check": "🔍 Dependencies / 🔍 Trivy lockfiles"
+  },
+  "preview": {
+    "label": "preview",
+    "workflow": "preview.yml",
+    "timeout_minutes": 30,
+    "url_pattern": "^https://[a-z0-9-]+\\.functions\\.fnc\\.fr-par\\.scw\\.cloud$",
+    "$comment": "url_pattern: the only preview URLs the gate tests. A comment that looks like preview.yml's proves nothing by itself: any workflow can post as github-actions[bot]."
+  },
+  "deployment": {
+    "$comment": "Production runs main when the deploy job of the latest run of this workflow on main that reached it succeeded, and none of these paths changed on main since (the cms area of ci-areas.yml).",
+    "workflow": "cd.yml",
+    "job": "📰 CMS / 🚀 Deploy",
+    "paths": [
+      "apps/cms/*",
+      "packages/*",
+      "ruff.toml",
+      "infra/e2e-dump/*",
+      ".github/workflows/cms.yml",
+      ".github/scripts/scw-container.sh"
+    ]
+  },
+  "labels": {
+    "security": "sécurité",
+    "dependencies": "dépendances",
+    "auto": "sécurité-auto"
+  },
+  "authors": {
+    "$comment": "Pull requests the gate looks at; the App's own login comes from the SECURITY_APP_BOT_LOGIN variable.",
+    "renovate": "renovate[bot]"
+  },
   "production": {
     "url": "https://plusfraisautravail.beta.gouv.fr"
   },
