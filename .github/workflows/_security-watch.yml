@@ -248,8 +248,11 @@ jobs:
           summary=$(jq -r '.changed[] | "- `\(.name)` \(.from) → \(.to)"' /tmp/fix/diff.json)
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$base" > /dev/null
           echo "branch=created" >> "$GITHUB_OUTPUT"
+          # From a file: the lock, in base64, is longer than one argument may
+          # be (128 KiB).
+          base64 -w0 /tmp/fix/lock > /tmp/lock.b64
           jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg head "$base" --arg path "$lock" \
-            --arg contents "$(base64 -w0 /tmp/fix/lock)" --arg title "fix(sécurité): $PACKAGE $FROM → $TO" --arg body "$IDS" '{
+            --rawfile contents /tmp/lock.b64 --arg title "fix(sécurité): $PACKAGE $FROM → $TO" --arg body "$IDS" '{
               query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
               variables: {input: {
                 branch: {repositoryNameWithOwner: $repo, branchName: $branch},
