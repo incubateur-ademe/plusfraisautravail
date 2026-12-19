@@ -2,12 +2,16 @@
   Copy of sites_conformes_core/blocks/breadcrumbs.html (sites-conformes 214dbe5). Override: on a
   page with a hero, blocks/heading.html renders the breadcrumb above the hero, so the page
   template's own include (below the hero) renders nothing. Re-diff against upstream on each repin.
+  Also: the ancestors are queried once, not twice, and the home page is recognised from the site
+  found for the request, not with one query per ancestor (is_site_root).
 {% endcomment %}
-{% load i18n %}
+{% load i18n wagtailcore_tags %}
 {% if breadcrumbs_above_hero or not page.hero %}
+{% wagtail_site as current_site %}
+{% with ancestors=self.get_ancestors %}
 
 {% translate "you are here:" as you_are_here %}
-{% if self.get_ancestors|length > 1 %}
+{% if ancestors|length > 1 %}
   <nav role="navigation"
        class="fr-breadcrumb"
        aria-label="{{ you_are_here }}">
@@ -17,8 +21,8 @@
             aria-controls="page-breadcrumb">{% translate "See breadcrumb" %}</button>
     <div class="fr-collapse" id="page-breadcrumb">
       <ol class="fr-breadcrumb__list">
-        {% for p in self.get_ancestors %}
-          {% if p.is_site_root %}
+        {% for p in ancestors %}
+          {% if current_site and p.pk == current_site.root_page_id %}
             <li>
               <a class="fr-breadcrumb__link" href="{{ p.url }}">{% translate "Home page" %}</a>
             </li>
@@ -46,4 +50,5 @@
     </div>
   </nav>
 {% endif %}
+{% endwith %}
 {% endif %}

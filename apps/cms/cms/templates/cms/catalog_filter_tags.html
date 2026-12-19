@@ -1,0 +1,6 @@
+{% load i18n catalog_filters %}
+{# La liste des étiquettes de cms/catalog_filters.html. #}
+{% translate "Filter by tag" as group_label %}
+{% with count=tags|selected_count:selected_tag_slugs %}
+  {% include "cms/catalog_filter_dropdown.html" with name="tag" key=0 group_label=group_label count=count all_checked=count|yesno:",True" chips=None single=None %}
+{% endwith %}

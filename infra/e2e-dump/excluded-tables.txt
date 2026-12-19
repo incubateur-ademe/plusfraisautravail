@@ -8,6 +8,9 @@ wagtailadmin_formstate
 wagtailcore_apitoken
 # DatabaseCache of pfat_api (cms/settings/base.py), created by createcachetable.
 pfat_api_cache
+# Rendered catalogue pages (cms/pages/catalog.py): rebuilt on demand, and keyed
+# on the production site version, so useless elsewhere.
+pfat_catalog_cache
 # Search index: built from raw content (drafts, masked fields), rebuilt by
 # e2e/restore.sh (update_index).
 wagtailsearch_indexentry

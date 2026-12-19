@@ -45,7 +45,7 @@
 {% block footer_partners %}
   {% translate "Opens a new window" as new_window_label %}
   {% with partners=settings.sites_conformes_footer_partners.FooterPartnersSettings %}
-    {% if partners.main_partner_logo or partners.sub_partners.all %}
+    {% if partners.main_partner_logo or partners.partner_logos %}
       <div class="fr-footer__partners">
         {% if partners.title %}
           <h3 class="fr-footer__partners-title">{{ partners.title }}</h3>
@@ -81,9 +81,9 @@
               {% endif %}
             </div>
           {% endif %}
-          {% if partners.sub_partners.all %}
+          {% if partners.partner_logos %}
             <ul class="fr-footer__partners-sub">
-              {% for partner in partners.sub_partners.all %}
+              {% for partner in partners.partner_logos %}
                 {% if partner.logo %}
                   {% image partner.logo height-180 format-webp preserve-svg as partner_logo_img %}{# 5.625rem high, twice for HiDPI screens #}
                   <li>
