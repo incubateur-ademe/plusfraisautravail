@@ -9,7 +9,8 @@ from .base import MEDIA_CACHE_CONTROL, STORAGES, WAGTAILADMIN_BASE_URL
 # base.py already reads DEBUG from env; removed the hardcoded
 # False here so it can be flipped on prod (DEBUG=true) without a redeploy.
 
-STORAGES["staticfiles"]["BACKEND"] = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+# WhiteNoise's manifest storage, but for the icon picker of django-dsfr (cms/storage.py).
+STORAGES["staticfiles"]["BACKEND"] = "cms.storage.StaticFilesStorage"
 STORAGES["default"]["BACKEND"] = "storages.backends.s3.S3Storage"
 
 # TLS terminates at the Scalingo proxy / Scaleway ingress; both forward the
