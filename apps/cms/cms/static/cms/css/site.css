@@ -1,0 +1,23 @@
+/*
+ * Styles of the site on top of the DSFR, loaded by
+ * templates/sites_conformes_core/base.html. Prefer the DSFR classes in the templates:
+ * only what they cannot do goes here, with the DSFR tokens.
+ */
+
+/*
+ * Full-width background band (blocks/full_width_background.html): the margins of the
+ * blocks added up with the padding of the band, so that the space inside was uneven. Below,
+ * the bottom margin of the last block (1.5rem of a paragraph, fr-mb-4w of a card or an
+ * alert...); above, the top margin of the first one (fr-my-3w of an image, fr-mt-* of
+ * multicolumns...). !important to win over fr-m*-*.
+ * Multicolumns keep their own padding (fr-py-5w), which their background may need.
+ */
+.cms-band-compact > .fr-container > :first-child,
+.cms-band-compact > .fr-container > :first-child > :first-child {
+  margin-top: 0 !important;
+}
+
+.cms-band-compact > .fr-container > :last-child,
+.cms-band-compact > .fr-container > :last-child > :last-child {
+  margin-bottom: 0 !important;
+}
